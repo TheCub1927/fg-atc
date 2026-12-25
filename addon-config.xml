@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <addons>
+    <by-id>
+      <org.flightgear.addons.ai-atc>
+        <settings>
+          <show-captions type="bool" userarchive="y">true</show-captions>
+        </settings>
+        <status>
+          <connected type="bool">false</connected>
+          <status-text type="string">DISCONNECTED (Start Python Engine)</status-text>
+          <heartbeat type="int">0</heartbeat>
+          <last-atc-message type="string"></last-atc-message>
+        </status>
+      </org.flightgear.addons.ai-atc>
+    </by-id>
+  </addons>
+
+  <sim>
+    <menubar>
+      <default>
+        <menu n="100">
+          <label>AI ATC</label>
+          <enabled type="bool">true</enabled>
+          <item>
+            <label>Settings &amp; Status</label>
+            <binding>
+              <command>dialog-show</command>
+              <dialog-name>ai-atc-settings</dialog-name>
+            </binding>
+          </item>
+        </menu>
+      </default>
+    </menubar>
+  </sim>
+</PropertyList>

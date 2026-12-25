@@ -1,0 +1,1691 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439487,
+                        0.044621
+                    ],
+                    [
+                        32.441076,
+                        0.044813
+                    ]
+                ]
+            },
+            "properties": {
+                "one-way": false,
+                "aeroway": "taxilane",
+                "@id": "bf7f1e40-0041-11f2-b8ec-c50668410afb"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439351,
+                        0.045605
+                    ],
+                    [
+                        32.440933,
+                        0.045836
+                    ]
+                ]
+            },
+            "properties": {
+                "one-way": false,
+                "aeroway": "taxilane",
+                "@id": "bf7f1e41-0041-11f2-b8ec-c50668410afb"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.4397,
+                        0.043087
+                    ],
+                    [
+                        32.441277,
+                        0.043317
+                    ]
+                ]
+            },
+            "properties": {
+                "one-way": false,
+                "aeroway": "taxilane",
+                "@id": "bf7f1e42-0041-11f2-b8ec-c50668410afb"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.43942,
+                        0.045107
+                    ],
+                    [
+                        32.441005,
+                        0.045337
+                    ]
+                ]
+            },
+            "properties": {
+                "one-way": false,
+                "aeroway": "taxilane",
+                "@id": "bf7f1e43-0041-11f2-b8ec-c50668410afb"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439557,
+                        0.044115
+                    ],
+                    [
+                        32.441142,
+                        0.044321
+                    ]
+                ]
+            },
+            "properties": {
+                "one-way": false,
+                "aeroway": "taxilane",
+                "@id": "bf7f1e44-0041-11f2-b8ec-c50668410afb"
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+				"aeroway": "taxiway",
+                "ref": "D",
+                "one-way": false,
+                "@id": "bf7f1e45-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.436329,
+                        0.054705
+                    ],
+                    [
+                        32.436689,
+                        0.054932
+                    ],
+                    [
+                        32.436898,
+                        0.054897
+                    ],
+                    [
+                        32.437053,
+                        0.05472
+                    ],
+                    [
+                        32.437148,
+                        0.054521
+                    ],
+                    [
+                        32.43917,
+                        0.053188
+                    ],
+                    [
+                        32.43936,
+                        0.052967
+                    ],
+                    [
+                        32.439546,
+                        0.052686
+                    ],
+                    [
+                        32.439629,
+                        0.052379
+                    ],
+                    [
+                        32.440132,
+                        0.049044
+                    ],
+                    [
+                        32.440273,
+                        0.048786
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "ref": "C3",
+                "one-way": false,
+                "@id": "bf7f1e46-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.440273,
+                        0.048786
+                    ],
+                    [
+                        32.44011,
+                        0.048816
+                    ],
+                    [
+                        32.439928,
+                        0.048801
+                    ],
+                    [
+                        32.439207,
+                        0.048697
+                    ],
+                    [
+                        32.43902,
+                        0.048773
+                    ],
+                    [
+                        32.438892,
+                        0.04892
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "ref": "B",
+                "one-way": false,
+                "@id": "bf7f1e47-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.438435,
+                        0.050649
+                    ],
+                    [
+                        32.438689,
+                        0.050389
+                    ],
+                    [
+                        32.442357,
+                        0.023894
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "one-way": true,
+                "ref": "A2",
+                "aeroway": "taxiway",
+                "@id": "bf7f1e48-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439789,
+                        0.029851
+                    ],
+                    [
+                        32.441891,
+                        0.027263
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "A1",
+                "@id": "bf7f1e49-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.442357,
+                        0.023894
+                    ],
+                    [
+                        32.442351,
+                        0.023711
+                    ],
+                    [
+                        32.442307,
+                        0.023575
+                    ],
+                    [
+                        32.442189,
+                        0.023423
+                    ],
+                    [
+                        32.442007,
+                        0.023276
+                    ],
+                    [
+                        32.441844,
+                        0.023164
+                    ],
+                    [
+                        32.441688,
+                        0.023042
+                    ],
+                    [
+                        32.44157,
+                        0.022983
+                    ],
+                    [
+                        32.441387,
+                        0.022952
+                    ],
+                    [
+                        32.441213,
+                        0.022958
+                    ],
+                    [
+                        32.44107,
+                        0.023005
+                    ],
+                    [
+                        32.440901,
+                        0.023107
+                    ],
+                    [
+                        32.440697,
+                        0.023336
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "C2",
+                "@id": "bf7f1e4a-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439884,
+                        0.041755
+                    ],
+                    [
+                        32.439971,
+                        0.041936
+                    ],
+                    [
+                        32.440102,
+                        0.042054
+                    ],
+                    [
+                        32.441109,
+                        0.042206
+                    ],
+                    [
+                        32.44126,
+                        0.042294
+                    ],
+                    [
+                        32.441358,
+                        0.042395
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "A3",
+                "@id": "bf7f1e4b-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.436961,
+                        0.05016
+                    ],
+                    [
+                        32.437336,
+                        0.050503
+                    ],
+                    [
+                        32.438437,
+                        0.050649
+                    ],
+                    [
+                        32.43964,
+                        0.050811
+                    ],
+                    [
+                        32.440144,
+                        0.050635
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "J1",
+                "@id": "bf7f1e4c-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.449164,
+                        0.044941
+                    ],
+                    [
+                        32.456923,
+                        0.045016
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "ref": "J2",
+                "one-way": false,
+                "aeroway": "taxiway",
+                "@id": "bf7f1e4d-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.452771,
+                        0.044976
+                    ],
+                    [
+                        32.452778,
+                        0.04266
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "J3",
+                "@id": "bf7f1e4e-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.455923,
+                        0.047159
+                    ],
+                    [
+                        32.455953,
+                        0.040656
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "one-way": false,
+                "ref": "TT",
+                "@id": "bf7f1e4f-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.455832,
+                        0.040732
+                    ],
+                    [
+                        32.45587,
+                        0.037594
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "ref": "H1",
+                "one-way": false,
+                "aeroway": "taxiway",
+                "@id": "bf7f1e50-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.452778,
+                        0.04266
+                    ],
+                    [
+                        32.45191,
+                        0.041129
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "runway",
+                "ref": "17/35",
+                "one-way": false,
+                "@id": "bf7f4551-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.436211,
+                        0.055554
+                    ],
+                    [
+                        32.440764,
+                        0.022855
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxiway",
+                "ref": "C1",
+                "one-way": false,
+                "@id": "bf7f4552-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441346,
+                        0.031199
+                    ],
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.441464,
+                        0.030347
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4553-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.440273,
+                        0.048786
+                    ],
+                    [
+                        32.440563,
+                        0.048391
+                    ],
+                    [
+                        32.441017,
+                        0.045255
+                    ],
+                    [
+                        32.44138,
+                        0.042547
+                    ],
+                    [
+                        32.441358,
+                        0.042395
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "runway",
+                "ref": "12/30",
+                "one-way": false,
+                "@id": "bf7f4554-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439335,
+                        0.051145
+                    ],
+                    [
+                        32.457103,
+                        0.03993
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4555-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.439631,
+                        0.043584
+                    ],
+                    [
+                        32.44121,
+                        0.043818
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 20",
+                "apron": "Apron 1",
+                "@id": "bf7f4556-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440112,
+                    0.045716
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 21",
+                "apron": "Apron 1",
+                "@id": "bf7f4557-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440189,
+                    0.045219
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 22",
+                "apron": "Apron 1",
+                "@id": "bf7f4558-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440261,
+                    0.044714
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 23",
+                "apron": "Apron 1",
+                "@id": "bf7f4559-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440338,
+                    0.044216
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 24",
+                "apron": "Apron 1",
+                "@id": "bf7f455a-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440435,
+                    0.043703
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Stand 25",
+                "apron": "Apron 1",
+                "@id": "bf7f455b-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.440518,
+                    0.043206
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f455c-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.442283,
+                        0.031943
+                    ],
+                    [
+                        32.443579,
+                        0.032115
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f455d-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.442366,
+                        0.031336
+                    ],
+                    [
+                        32.443601,
+                        0.031523
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f455e-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.442433,
+                        0.031168
+                    ],
+                    [
+                        32.443571,
+                        0.031341
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f455f-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.442396,
+                        0.030959
+                    ],
+                    [
+                        32.443639,
+                        0.031086
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4560-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.44247,
+                        0.030382
+                    ],
+                    [
+                        32.443714,
+                        0.030532
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4561-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441889,
+                        0.030857
+                    ],
+                    [
+                        32.442535,
+                        0.029845
+                    ],
+                    [
+                        32.443739,
+                        0.029947
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 50",
+                "apron": "Apron 5",
+                "@id": "bf7f4562-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443433,
+                    0.032096
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 51A",
+                "apron": "Apron 5",
+                "@id": "bf7f4563-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443587,
+                    0.031521
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 51",
+                "apron": "Apron 5",
+                "@id": "bf7f4564-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443551,
+                    0.031343
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 51B",
+                "apron": "Apron 5",
+                "@id": "bf7f4566-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443617,
+                    0.031079
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 52",
+                "apron": "Apron 5",
+                "@id": "bf7f4565-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443714,
+                    0.030532
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 54",
+                "apron": "Apron 5",
+                "@id": "bf7f4567-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.443713,
+                    0.029944
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4568-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441261,
+                        0.043438
+                    ],
+                    [
+                        32.442274,
+                        0.043568
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f4569-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.440671,
+                        0.047649
+                    ],
+                    [
+                        32.441639,
+                        0.047731
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f456a-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.440764,
+                        0.047004
+                    ],
+                    [
+                        32.441767,
+                        0.047135
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f456b-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.440853,
+                        0.046392
+                    ],
+                    [
+                        32.441801,
+                        0.046506
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f456c-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441025,
+                        0.045198
+                    ],
+                    [
+                        32.442036,
+                        0.045342
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f456d-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.441123,
+                        0.044461
+                    ],
+                    [
+                        32.442103,
+                        0.04459
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 10",
+                "apron": "Apron 1",
+                "@id": "bf7f456e-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441529,
+                    0.047803
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 9",
+                "apron": "Apron 1",
+                "@id": "bf7f456f-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441657,
+                    0.04716
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 8",
+                "apron": "Apron 1",
+                "@id": "bf7f6c60-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441754,
+                    0.046517
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 7",
+                "apron": "Apron 1",
+                "@id": "bf7f6c61-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441947,
+                    0.045329
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 6",
+                "apron": "Apron 1",
+                "@id": "bf7f6c62-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.442011,
+                    0.04459
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 5",
+                "apron": "Apron 1",
+                "@id": "bf7f6c63-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.442139,
+                    0.04361
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 1",
+                "apron": "Apron 2",
+                "@id": "bf7f6c64-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.454896,
+                    0.044198
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 2",
+                "apron": "Apron 2",
+                "@id": "bf7f6c65-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.454538,
+                    0.044171
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 3",
+                "apron": "Apron 2",
+                "@id": "bf7f6c66-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.454146,
+                    0.043862
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 4",
+                "apron": "Apron 2",
+                "@id": "bf7f6c67-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.45371,
+                    0.043873
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "parking_position",
+                "ref": "Gate 5",
+                "apron": "Apron 2",
+                "@id": "bf7f6c68-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.453291,
+                    0.043871
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f6c69-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.453274,
+                        0.044982
+                    ],
+                    [
+                        32.453291,
+                        0.043867
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f6c6a-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.453693,
+                        0.044985
+                    ],
+                    [
+                        32.45371,
+                        0.043873
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f6c6b-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.454123,
+                        0.044989
+                    ],
+                    [
+                        32.454146,
+                        0.043862
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f6c6c-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.454535,
+                        0.044993
+                    ],
+                    [
+                        32.454538,
+                        0.044171
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "taxilane",
+                "one-way": false,
+                "@id": "bf7f6c6d-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        32.454906,
+                        0.044997
+                    ],
+                    [
+                        32.454896,
+                        0.044198
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "A3",
+                "runway": "17/35",
+                "@id": "bf7f6c6e-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.437818,
+                    0.050567
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "A4",
+                "runway": "17/35",
+                "@id": "bf7f6c6f-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.437373,
+                    0.054373
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "A2",
+                "runway": "17/35",
+                "@id": "bf7f6c70-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441719,
+                    0.0274651
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "A1",
+                "runway": "17/35",
+                "@id": "bf7f6c71-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.441643,
+                    0.023019
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "A3",
+                "runway": "12/30",
+                "@id": "bf7f6c72-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.439153,
+                    0.050745
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "D",
+                "runway": "12/30",
+                "@id": "bf7f6c73-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.44005,
+                    0.049588
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "D",
+                "runway": "12/30",
+                "@id": "bf7f6c74-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.439685,
+                    0.05201
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "J1",
+                "runway": "12/30",
+                "@id": "bf7f6c75-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.450836,
+                    0.044957
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "J2",
+                "runway": "12/30",
+                "@id": "bf7f6c76-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.452775,
+                    0.043576
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "J3",
+                "runway": "12/30",
+                "@id": "bf7f6c77-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.455948,
+                    0.041773
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "holding_position",
+                "ref": "H1",
+                "runway": "12/30",
+                "@id": "bf7f6c78-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    32.452364,
+                    0.04193
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "apron",
+                "apron": "Apron 4",
+                "@id": "bf7f6c7a-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [
+                            32.451303,
+                            0.040498
+                        ],
+                        [
+                            32.454306,
+                            0.03862
+                        ],
+                        [
+                            32.454935,
+                            0.039595
+                        ],
+                        [
+                            32.451912,
+                            0.041512
+                        ],
+                        [
+                            32.451303,
+                            0.040498
+                        ]
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "apron",
+                "apron": "Apron 2",
+                "@id": "bf7f6c7b-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [
+                            32.452971,
+                            0.045103
+                        ],
+                        [
+                            32.452971,
+                            0.043695
+                        ],
+                        [
+                            32.455438,
+                            0.043695
+                        ],
+                        [
+                            32.455438,
+                            0.045103
+                        ],
+                        [
+                            32.452971,
+                            0.045103
+                        ]
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "apron",
+                "apron": "Apron 1",
+                "@id": "bf7f6c7c-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [
+                            32.439331,
+                            0.048197
+                        ],
+                        [
+                            32.440162,
+                            0.042415
+                        ],
+                        [
+                            32.4428,
+                            0.042801
+                        ],
+                        [
+                            32.442003,
+                            0.048644
+                        ],
+                        [
+                            32.439331,
+                            0.048197
+                        ]
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "aeroway": "apron",
+                "apron": "Apron 5",
+                "@id": "bf7f6c7d-0041-11f2-b8ec-c50668410afb"
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [
+                            32.442711,
+                            0.032533
+                        ],
+                        [
+                            32.442711,
+                            0.029653
+                        ],
+                        [
+                            32.444664,
+                            0.029653
+                        ],
+                        [
+                            32.444664,
+                            0.032533
+                        ],
+                        [
+                            32.442711,
+                            0.032533
+                        ]
+                    ]
+                ]
+            }
+        }
+    ]
+}

@@ -1,0 +1,103 @@
+import socket
+import threading
+import time
+from config import cfg
+from flightgear.models import SimTelemetry
+
+ICAO_ALPHABET = {
+    "A": "Alpha", "B": "Bravo", "C": "Charlie", "D": "Delta", "E": "Echo",
+    "F": "Foxtrot", "G": "Golf", "H": "Hotel", "I": "India", "J": "Juliett",
+    "K": "Kilo", "L": "Lima", "M": "Mike", "N": "November", "O": "Oscar",
+    "P": "Papa", "Q": "Quebec", "R": "Romeo", "S": "Sierra", "T": "Tango",
+    "U": "Uniform", "V": "Victor", "W": "Whiskey", "X": "X-Ray", "Y": "Yankee",
+    "Z": "Zulu", "0": "Zero", "1": "One", "2": "Two", "3": "Three",
+    "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Niner",
+}
+
+def callsign_to_phonetic(raw_cs: str) -> str:
+    cleaned = "".join(ch for ch in raw_cs.upper() if ch.isalnum())
+    return " ".join(ICAO_ALPHABET.get(ch, ch) for ch in cleaned)
+
+class FGTelemetryReceiver:
+    def __init__(self):
+        self.latest_packet = None
+        self.last_rx_time = 0.0
+        self._lock = threading.Lock()
+        threading.Thread(target=self._listen_loop, daemon=True).start()
+
+    def _listen_loop(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((cfg.flightgear.host, cfg.flightgear.udp_in))
+        while True:
+            try:
+                data, _ = sock.recvfrom(2048)
+                line = data.decode("utf-8", errors="ignore").strip()
+                parts = line.split("|")
+                if len(parts) >= 16:
+                    with self._lock:
+                        self.latest_packet = parts
+                        self.last_rx_time = time.time()
+            except Exception:
+                time.sleep(0.1)
+
+    def get_snapshot(self):
+        with self._lock:
+            is_live = (time.time() - self.last_rx_time) < cfg.flightgear.timeout and self.latest_packet is not None
+            return is_live, list(self.latest_packet) if self.latest_packet else None
+
+_receiver: FGTelemetryReceiver | None = None
+_receiver_lock = threading.Lock()
+def get_receiver() -> FGTelemetryReceiver:
+    global _receiver
+    if _receiver is None:
+        with _receiver_lock:
+            if _receiver is None:
+                _receiver = FGTelemetryReceiver()
+    return _receiver
+
+_out_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+_was_connected = True
+
+_hb_counter = 0
+
+def send_fg_atc_text(text: str = "", test_ptt: bool = False) -> None:
+    global _hb_counter
+    _hb_counter += 2
+    clean_text = text.replace("|", " ").replace("\n", " ").strip()
+    payload = f"{clean_text}|{_hb_counter}|{1 if test_ptt else 0}\n".encode("utf-8")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(payload, (cfg.flightgear.host, cfg.flightgear.udp_out))
+
+def get_sim_telemetry() -> SimTelemetry:
+    global _was_connected
+    fg_connected, p = get_receiver().get_snapshot()
+
+    if not fg_connected or not p:
+        if _was_connected:
+            print(f"[FG WARNING] Waiting for FlightGear UDP stream on port {cfg.flightgear.udp_in}...")
+            _was_connected = False
+        return SimTelemetry(fg_connected=False)
+
+    if not _was_connected:
+        print("[FG INFO] Connected to FlightGear UDP stream.")
+        _was_connected = True
+
+    return SimTelemetry(
+        fg_connected=True,
+        lat=float(p[0]),
+        lon=float(p[1]),
+        alt_msl=float(p[2]),
+        ground_elev=float(p[3]),
+        heading=float(p[4]),
+        groundspeed=float(p[5]),
+        on_ground=(p[6] == "1"),
+        wind_dir=int(float(p[7])),
+        wind_kts=int(float(p[8])),
+        com1=round(float(p[9]), 3),
+        radio_powered=(p[10] == "1"),
+        raw_callsign=p[12].strip() or cfg.pilot.callsign,
+        aircraft_type=p[13].strip() or cfg.pilot.aircraft,
+        destination=p[14].strip(),
+        cruise_alt=int(float(p[15])) if p[15] else 6000,
+    )

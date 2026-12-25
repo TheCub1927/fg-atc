@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <meta>
+    <file-type type="string">FlightGear add-on metadata</file-type>
+    <format-version type="int">1</format-version>
+  </meta>
+
+  <addon>
+    <identifier type="string">org.flightgear.addons.ai-atc</identifier>
+    <name type="string">AI ATC</name>
+    <version type="string">0.1.0</version>
+
+    <authors>
+      <author>
+        <name type="string">thelonecub</name>
+      </author>
+    </authors>
+
+    <short-description type="string">
+      Real-time voice AI Air Traffic Control and dynamic ATIS for FlightGear.
+    </short-description>
+
+    <long-description type="string">
+      Provides voice-activated VFR/IFR ATC interactions, dynamic OSM taxiway routing,
+      traffic pattern tracking, and live ATIS broadcasts over COM1.
+    </long-description>
+
+    <license>
+      <designation type="string">GPL-2.0-or-later</designation>
+    </license>
+
+    <min-FG-version type="string">2020.3.0</min-FG-version>
+    <max-FG-version type="string">none</max-FG-version>
+
+    <urls>
+      <home-page type="string">https://github.com</home-page>
+    </urls>
+  </addon>
+</PropertyList>
