@@ -4,14 +4,14 @@ from atc_engine.brain import process_transmission, state
 from flightgear.client import callsign_to_phonetic
 
 
-def _build_mock_ctx(icao: str = "HUEN", role: str = "TWR", callsign: str = "4XCHV") -> dict:
+def _build_mock_ctx(icao: str = "", role: str = "TWR", callsign: str = "4XCHV") -> dict:
     apt = get_airport_info(icao)
-    ground_elev = float(apt.get("elevation_ft", 3782.0))
+    ground_elev = float(apt.get("elevation_ft", 0.0))
     circuit_alt = int(round((ground_elev + 1000) / 100.0) * 100)
     vfr_cruise_alt = int(round((ground_elev + 2700) / 1000.0) * 1000 + 500)
     rwys = apt.get("runways", [])
-    lat = rwys[0]["lat"] if rwys and "lat" in rwys[0] else 0.042
-    lon = rwys[0]["lon"] if rwys and "lon" in rwys[0] else 32.443
+    lat = rwys[0]["lat"] if rwys and "lat" in rwys[0] else 0.0
+    lon = rwys[0]["lon"] if rwys and "lon" in rwys[0] else 0.0
 
     return {
         "fg_connected": True,
@@ -63,12 +63,12 @@ def _send(text: str, ctx: dict):
     print()
 
 
-def _reset_all(icao: str = "HUEN", role: str = "TWR"):
+def _reset_all(icao: str = "", role: str = "TWR"):
     state.__init__()
     return _build_mock_ctx(icao=icao, role=role)
 
 
-def run_preset_circuit(icao: str = "HUEN"):
+def run_preset_circuit(icao: str = ""):
     print(f"\n=== RUNNING AUTOMATED CIRCUIT TEST AT {icao.upper()} ===\n")
     ctx = _reset_all(icao=icao, role="TWR")
 
@@ -118,7 +118,7 @@ def run_preset_circuit(icao: str = "HUEN"):
 
 
 def interactive_cli():
-    ctx = _reset_all("HUEN", "TWR")
+    ctx = _reset_all("", "TWR")
     print("=== FlightGear AI ATC — Offline Text Debug Harness ===")
     print("Type any pilot radio call and press Enter, or use commands:")
     print("  /apt <ICAO>      - Switch airport (e.g. /apt HUSO or /apt HUEN)")
