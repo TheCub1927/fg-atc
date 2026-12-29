@@ -1,12 +1,15 @@
 import json
 import math
 import re
+from types import SimpleNamespace
 from groq import Groq
 from groq.types.chat import ChatCompletionMessageParam
-from airports.runway_picker import pick_active_runway, format_taxiway_phonetic
+from airports.runway_picker import format_taxiway_phonetic
+from atc_engine.discipline import clean_route, fix_callsign, is_readback, needs_readback
+from atc_engine.runway import runway_state
 from atc_engine.pattern_tracker import _angle_diff, detect_circuit_leg
 from atc_engine.atis import atis_broadcaster
-from atc_engine.prompts import prompt_air, prompt_ground
+from atc_engine.prompts import prompt_air, prompt_ground, _spoken_runway
 from airports.taxi_router import find_shortest_taxi_route, find_taxi_to_apron
 from atc_engine.state import ATCState, generate_squawk
 from flightgear.models import AircraftContext
@@ -52,8 +55,7 @@ def _parse_ai_response(raw_text: str, fallback_callsign: str) -> dict:
     if speech_match and speech_match.group(1).strip():
         return {"intent": "INFO_OR_CHANGE", "atc_speech": speech_match.group(1).strip()}
 
-    if cleaned.startswith("{"):
-        return {"intent": "INFO_OR_CHANGE", "atc_speech": f"{fallback_callsign}, say again."}
+    return {"intent": "INFO_OR_CHANGE", "atc_speech": f"{fallback_callsign}, say again."}
 
 def _check_readback_in_python(transcript: str, state) -> bool:
     """Deterministically verifies squawk and altitude regardless of Whisper punctuation."""
@@ -123,6 +125,7 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
         state.current_airport = ctx.airport_icao
     elif ctx.airport_icao != state.current_airport and ctx.dist_to_airport_nm <= 25.0:
         state.reset_for_new_airport(ctx.airport_icao)
+        state.assigned["runway"] = state.assigned["runway_obj"] = None
 
     state.switch_role(ctx.tuned_role)
 
@@ -138,13 +141,26 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
         state.log_exchange(transcript, speech)
         return speech
 
+    # A readback gets silence, or a correction. It never goes to the model, which treats it as a request.
+    expected, state.expect_readback = getattr(state, "expect_readback", ""), ""
+    if is_readback(transcript, expected):
+        squawk = state.assigned.get("squawk")
+        only_squawk = SimpleNamespace(assigned={"squawk": squawk})
+        if squawk and "squawk" in transcript.lower() and not _check_readback_in_python(transcript, only_squawk):
+            state.expect_readback = expected
+            return f"{ctx.phonetic_callsign}, negative, squawk {' '.join(squawk)}."
+        return ""
+
     # 3. Sync checkboxes with live FlightGear physics
     if not ctx.sim.on_ground and ctx.sim.groundspeed > 50.0:
         state.has_departed = True
         state.takeoff_cleared = True
 
-    if not state.assigned["runway_obj"]:
-        rwy_obj = pick_active_runway(ctx.runways, ctx.sim.wind_dir, ctx.sim.wind_kts)
+    # Follow the airfield's runway until the user holds a clearance for a particular one
+    committed = state.taxi_cleared or state.takeoff_cleared or state.landing_cleared
+    current = state.assigned["runway_obj"]
+    if not current or (not committed and runway_state.active(ctx)["id"] != current["id"]):
+        rwy_obj = runway_state.active(ctx)
         state.assigned["runway"] = rwy_obj["id"]
         state.assigned["runway_obj"] = rwy_obj
         state.assigned["pattern_dir"] = _infer_pattern_dir(ctx, rwy_obj)
@@ -156,13 +172,13 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
     # 4. Pick ONE of only TWO prompts based on physical reality (Ground vs. Air)
     if ctx.sim.on_ground:
         taxi_out_raw = find_shortest_taxi_route(ctx.airport_icao, ctx.sim.lat, ctx.sim.lon, rwy_obj)
-        taxi_out_spoken = [format_taxiway_phonetic(step) for step in taxi_out_raw]
+        taxi_out_spoken = [format_taxiway_phonetic(step) for step in clean_route(taxi_out_raw)]
 
         taxi_in_raw = find_taxi_to_apron(
             ctx.airport_icao, ctx.sim.lat, ctx.sim.lon,
             pilot_request=transcript, active_rwy_id=str(rwy_obj["id"])
         )
-        taxi_in_spoken = [format_taxiway_phonetic(step) for step in taxi_in_raw]
+        taxi_in_spoken = [format_taxiway_phonetic(step) for step in clean_route(taxi_in_raw)]
 
         system_prompt = prompt_ground(
             ctx=ctx,
@@ -227,6 +243,16 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
 
     state.identified = True
 
+    takeoff_given = bool(re.search(r"cleared (for )?take.?off", speech, re.I))
+    landing_given = bool(re.search(r"cleared (to land|(for )?(the )?(touch|low|option))", speech, re.I))
+    if runway_state.traffic_reason and (takeoff_given or landing_given):
+        rwy_said = _spoken_runway(state.assigned["runway"])
+        action = (f"hold short of Runway {rwy_said}" if ctx.sim.on_ground
+                  else f"continue approach Runway {rwy_said}")
+        speech = f"{ctx.phonetic_callsign}, {action}, {runway_state.traffic_reason}."
+        ai_data.update(intent="INFO_OR_CHANGE", landing_cleared=False, atc_speech=speech)
+        intent, takeoff_given = "INFO_OR_CHANGE", False
+
     if ai_data.get("assigned_squawk"):
         state.assigned["squawk"] = pending_squawk
         state.squawk_assigned = True
@@ -252,7 +278,7 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
         state.ifr_pending_readback = True
     elif intent == "VFR_CLEARANCE" and not state.clearance_type:
         state.clearance_type = "VFR_DEPARTURE"
-    elif intent == "TAKEOFF_CLEARANCE":
+    elif takeoff_given:
         state.takeoff_cleared = True
         state.landing_cleared = False
     new_id = str(ai_data.get("new_runway") or "").strip().upper()
@@ -261,6 +287,7 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
             if r["id"].upper() == new_id:
                 state.assigned["runway"] = r["id"]
                 state.assigned["runway_obj"] = r
+                runway_state.set(ctx, r)
                 state.assigned["pattern_dir"] = _infer_pattern_dir(ctx, r)
                 state.taxi_cleared = False
                 state.landing_cleared = False
@@ -268,7 +295,7 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
                 # Recalculate taxi route for the NEW runway immediately
                 if ctx.sim.on_ground:
                     new_taxi_raw = find_shortest_taxi_route(ctx.airport_icao, ctx.sim.lat, ctx.sim.lon, r)
-                    new_taxi_spoken = [format_taxiway_phonetic(step) for step in new_taxi_raw]
+                    new_taxi_spoken = [format_taxiway_phonetic(step) for step in clean_route(new_taxi_raw)]
                     from atc_engine.prompts import _format_route_phrase
                     via_new = _format_route_phrase(new_taxi_spoken) or " via available taxiways"
                     
@@ -288,5 +315,7 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
                 break
 
     if speech:
+        speech = fix_callsign(speech, ctx.phonetic_callsign)
+        state.expect_readback = speech if needs_readback(speech) else ""
         state.log_exchange(transcript, speech)
     return speech

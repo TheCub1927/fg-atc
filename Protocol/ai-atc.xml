@@ -42,6 +42,11 @@
 				<type>bool</type>
 				<node>/addons/by-id/org.flightgear.addons.ai-atc/status/test-ptt-ack</node>
 			</chunk>
+			<chunk>
+				<name>ai_cmd</name>
+				<type>string</type>
+				<node>/addons/by-id/org.flightgear.addons.ai-atc/status/ai-command</node>
+			</chunk>
 		</input>
 	</generic>
 </PropertyList>

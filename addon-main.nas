@@ -21,6 +21,10 @@ var main = func(addon) {
     ai_atc.settings = baseNode.getNode("settings", 1);
     ai_atc.status   = baseNode.getNode("status", 1);
 
+    # Load AI traffic spawner/mover module and attach UDP listener
+    io.load_nasal(addon.basePath ~ "/ai_traffic.nas", "ai_atc");
+    ai_atc.init_ai_traffic(ai_atc.status);
+
     gui.Dialog.new(
         "/sim/gui/dialogs/ai-atc-settings/dialog",
         addon.basePath ~ "/gui/dialogs/ai-atc-settings.xml"

@@ -1,5 +1,6 @@
 from flightgear.models import AircraftContext
 from config import cfg
+from atc_engine.runway import runway_state
 
 _PHONETIC_LETTERS = {
     "A": "Alpha", "B": "Bravo", "C": "Charlie", "D": "Delta", "E": "Echo",
@@ -175,8 +176,13 @@ Reply ONLY with raw JSON: {{"intent": "INFO_OR_CHANGE", "assigned_squawk": false
     else:
         sqk_add = f' Add "squawk {spoken_squawk}" and set "assigned_squawk": true.' if not state.squawk_assigned else ""
         takeoff_section = f"""2. TAKEOFF_CLEARANCE (Pilot is at holding point / lined up / says "ready for departure" or "ready for takeoff"):
-   - Clear them immediately: "{ctx.phonetic_callsign}, {wind_str}, Runway {spoken_active_rwy}, cleared for takeoff."
+   - If the runway check says free, clear them: "{ctx.phonetic_callsign}, {wind_str}, Runway {spoken_active_rwy}, cleared for takeoff."
    - If VFR closed traffic / circuits ('VFR_CIRCUITS' in Current Clearances Issued or pilot asked for circuits), add: "Make {pattern_dir} closed traffic, report {pattern_dir} downwind Runway {spoken_active_rwy}." and set "is_circuits": true.{sqk_add}"""
+
+    if runway_state.traffic_reason and not (is_ground and twr_freq):
+        takeoff_section = f"""2. TAKEOFF_CLEARANCE (Pilot says "ready for departure" or "ready for takeoff"):
+   - The runway is NOT free. Do NOT clear takeoff or line up.
+   - Reply ONLY: "{ctx.phonetic_callsign}, hold short of Runway {spoken_active_rwy}, {runway_state.traffic_reason}." """
 
     # 2B. Runway Crossing section (exact deterministic phrasing — zero placeholders or conditionals for the LLM)
     if is_ground:
@@ -275,6 +281,14 @@ This is the pilot's FIRST contact with {apt_name} {role_name}.
         taxi_in_rule = f'- Issue: "{ctx.phonetic_callsign}, taxi to the apron{via_in}, contact {apt_name} Tower on {twr_freq} at the holding point." Set "taxi_in_cleared": true.'
     else:
         taxi_in_rule = f'- Issue: "{ctx.phonetic_callsign}, taxi to the apron{via_in}." Set "taxi_in_cleared": true.'
+    
+    traffic_rules = f"""
+        {ctx.traffic_summary}
+        GROUND & DEPARTURE TRAFFIC RULES:
+        - Use ONLY the live traffic list above; never invent aircraft.
+        - If an aircraft is marked [RUNWAY OCCUPIED] or is on short final for Runway {active_rwy}, DO NOT issue takeoff or line-up-and-wait clearance—instruct the user to hold short of Runway {active_rwy} and cite the traffic.
+        - If another aircraft is taxiing on the same taxiway ahead of the user, issue a taxi clearance with a caution or instruct them to give way to that traffic.
+        """ if ctx.traffic_summary else ""
 
     return f"""You are {apt_name} {role_name} ({ctx.airport_icao}).
 Pilot: {ctx.phonetic_callsign} | Status: {flight_status}
@@ -289,6 +303,8 @@ Taxi Route to Apron: '{via_in or "via available taxiways"}'
 {_callsign_check_rule(apt_name, role_name, state)}
 {intentions_rule}
 STT NOTE: Speech-to-text often mangles phonetics (e.g. 'ATIS' -> 'ATC', 'Four' -> 'Fyre'/'Fire', 'via Alpha 3' -> 'RFA3', 'Tower' -> 'Tawawar', 'Roger' -> 'Raja'). Understand the pilot's real intent!
+
+Runway check (from the traffic system, overrides everything below): {runway_state.traffic_reason or "runway is free"}
 
 Handle the pilot's request naturally:
 
@@ -328,6 +344,8 @@ Handle the pilot's request naturally:
 10. CLOSING_GOODBYE (Pilot reports shutting down, parked, on blocks, or says "thank you" / "good day" / "see you"):
    - Always reply warmly and concisely:
      * E.g. "{ctx.phonetic_callsign}, roger, frequency change approved, have a good day." or "{ctx.phonetic_callsign}, roger, thanks for flying, good day."
+
+{traffic_rules}
 
 Rules:
 - Say altitudes naturally in English (e.g. 4800 ft -> 'four thousand eight hundred feet', NEVER 'four eight thousand'!).
@@ -401,6 +419,16 @@ def prompt_air(
         else "NOT currently cleared to land."
     )
 
+    traffic_rules = f"""
+        {ctx.traffic_summary}
+        AIRBORNE & ARRIVAL TRAFFIC RULES:
+        - Use ONLY the live traffic list above; never invent aircraft.
+        - If an aircraft is marked [RUNWAY OCCUPIED] (departing or landing on Runway {rwy}):
+          - If the user is on short final (within 2 NM), instruct them to GO AROUND and re-enter the pattern.
+          - If the user is farther out or in the traffic pattern, instruct them to continue approach, extend downwind, or follow the preceding traffic (number two for landing).
+        - Do NOT issue landing clearance until Runway {rwy} is clear of departing and landing traffic.
+        """ if ctx.traffic_summary else ""
+
     return f"""You are {apt_name} {role_name} ({ctx.airport_icao}).
 Pilot: {ctx.phonetic_callsign} | Alt: {int(ctx.sim.alt_msl)} ft MSL | Radar Circuit Leg Estimate: {circuit_leg}.
 Context: {flight_context}
@@ -411,10 +439,14 @@ ATIS Status: {atis_status}.
 {_callsign_check_rule(apt_name, role_name, state)}
 STT NOTE: Speech-to-text often mangles words (e.g. 'right' -> 'write', 'land' -> 'learn', 'final' -> 'faino'/'fine', 'Roger' -> 'Raja', 'ATIS' -> 'ATC'). Interpret the pilot's real aviation intent!
 
+Runway check (from the traffic system, overrides everything below): {runway_state.traffic_reason or "runway is free"}
+If it is not free, never clear a landing or option: say "continue approach" and name the traffic.
+{runway_state.sequence_note}
+
 Handle ANY airborne situation naturally:
 1. CIRCUIT_OR_LANDING (Pilot reports crosswind/downwind/base/final, or requests landing / touch-and-go / low approach / go-around):
    - TRUST THE PILOT'S POSITION REPORT over the radar estimate:
-     * If pilot reports ON FINAL / SHORT FINAL (or asks to land while on final) AND 'Landing Clearance Status' is NOT currently cleared: Clear them immediately! E.g. "{ctx.phonetic_callsign}, {wind_str}, Runway {spoken_rwy}, cleared to land" (or "cleared touch and go") and set "landing_cleared": true.
+     * If pilot reports ON FINAL / SHORT FINAL (or asks to land while on final) AND 'Landing Clearance Status' is NOT currently cleared: if the runway check says free, clear them, e.g. "{ctx.phonetic_callsign}, {wind_str}, Runway {spoken_rwy}, cleared to land" (or "cleared touch and go") and set "landing_cleared": true.
      * If pilot is on CROSSWIND, DOWNWIND, or BASE: Acknowledge their leg (accepting left/right pattern if they requested it, updating "pattern_dir") and say: "{ctx.phonetic_callsign}, roger, report final Runway {spoken_rwy}." (keep "landing_cleared": false).
      * If pilot asks a question (e.g. "should I continue final?") or you revoke clearance / instruct a go-around: Answer clearly, instruct "continue approach, report final Runway {spoken_rwy}" or "go around", and set "landing_cleared": false.
 2. INBOUND_ARRIVAL (ONLY when pilot is arriving from outside the airport, NOT already in local circuits):
@@ -432,6 +464,8 @@ Handle ANY airborne situation naturally:
    - Correct them concisely: "{ctx.phonetic_callsign}, negative, [correct instruction]."
 7. INFO_OR_CHANGE (Pilot asks for ATIS/weather/altimeter/runway info or requests left/right pattern):
    - Respond concisely and realistically (update "pattern_dir" if they request left/right pattern).
+
+{traffic_rules}
 
 Rules:
 - Say altitudes naturally in English (e.g. 4800 ft -> 'four thousand eight hundred feet').

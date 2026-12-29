@@ -4,7 +4,8 @@ import tempfile
 import time
 from datetime import datetime, timezone
 import edge_tts
-from airports.runway_picker import PHONETIC_MAP, pick_active_runway
+from airports.runway_picker import PHONETIC_MAP
+from atc_engine.runway import runway_state
 from flightgear.models import AircraftContext
 from config import cfg
 
@@ -49,7 +50,7 @@ class ATISBroadcaster:
         """Returns (script_text, needs_audio_rebuild)."""
         now = datetime.now(timezone.utc)
         current_hour = now.hour
-        active_rwy = pick_active_runway(ctx.runways, ctx.sim.wind_dir, ctx.sim.wind_kts)
+        active_rwy = runway_state.active(ctx)
         rwy_id = str(active_rwy["id"])
         wind_dir = int(ctx.sim.wind_dir)
         wind_kts = int(ctx.sim.wind_kts)

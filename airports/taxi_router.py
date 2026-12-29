@@ -2,19 +2,16 @@ import heapq
 import json
 import math
 import os
+import re
 import time
 import requests
+from airports.groundnet_loader import find_fg_groundnet, load_groundnet_graph
 from config import cfg
 
 GRAPH_CACHE_FILE = os.path.join(cfg.cache_dir, "taxi_graph_cache.json")
 CUSTOM_GEOJSON_DIR = os.path.join(cfg.cache_dir, "airports")
 
-OVERPASS_MIRRORS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://ovp.dresel.systems/api-af/interpreter",
-]
-# Session cooldown so an offline/busy Overpass API never blocks radio calls repeatedly
+OVERPASS_MIRRORS = cfg.network.overpass_mirrors
 _FAILED_ICAO_TIMESTAMPS: dict[str, float] = {}
 RETRY_COOLDOWN_SEC = 300.0
 
@@ -30,6 +27,17 @@ def _haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 def _node_id(lat: float, lon: float) -> str:
     return f"{lat:.6f},{lon:.6f}"
+
+
+def _request_matches(phrase: str, target: str) -> bool:
+    """True if `target` appears in `phrase` as a standalone token/phrase, not a prefix of a longer token.
+
+    Handles multi-word targets like 'GATE 7' so it matches 'TAXI TO GATE 7' but not 'GATE 71'.
+    """
+    if not target:
+        return False
+    pattern = r"(?<![A-Za-z0-9])" + re.escape(target) + r"(?![A-Za-z0-9])"
+    return re.search(pattern, phrase) is not None
 
 
 def _project_point_to_segment(
@@ -56,12 +64,11 @@ def _segment_intersection(
     a1_lat: float, a1_lon: float, a2_lat: float, a2_lon: float,
     b1_lat: float, b1_lon: float, b2_lat: float, b2_lon: float,
 ) -> tuple[float, float] | None:
-    """Returns (lat, lon) if two line segments cross each other strictly in the middle."""
     dx1, dy1 = a2_lon - a1_lon, a2_lat - a1_lat
     dx2, dy2 = b2_lon - b1_lon, b2_lat - b1_lat
     denom = dx1 * dy2 - dy1 * dx2
     if abs(denom) < 1e-12:
-        return None  # Parallel or collinear
+        return None
 
     t = ((b1_lon - a1_lon) * dy2 - (b1_lat - a1_lat) * dx2) / denom
     u = ((b1_lon - a1_lon) * dy1 - (b1_lat - a1_lat) * dx1) / denom
@@ -127,7 +134,6 @@ def _load_geojson_graph(filepath: str, junction_tolerance_m: float = 25.0) -> di
             pending_points.append((aeroway, raw_ref, props, coords[1], coords[0]))
             candidate_junctions.append((coords[1], coords[0]))
 
-    # Find all X-intersections where two segments cross without sharing a vertex
     all_segments = []
     for pts, _, _, _ in raw_lines:
         for i in range(len(pts) - 1):
@@ -141,7 +147,6 @@ def _load_geojson_graph(filepath: str, junction_tolerance_m: float = 25.0) -> di
             if cross:
                 candidate_junctions.append(cross)
 
-    # Automatically split straight segments where side taxiways/taxilanes/runways meet them
     for pts, ref, is_rwy, is_oneway in raw_lines:
         expanded_pts = [pts[0]]
         for i in range(len(pts) - 1):
@@ -177,12 +182,14 @@ def _load_geojson_graph(filepath: str, junction_tolerance_m: float = 25.0) -> di
                 "apron": str(props.get("apron") or "").strip(),
                 "lat": lat,
                 "lon": lon,
+                "heading": float(props.get("heading", 0.0)) if props.get("heading") is not None else None,
                 "node_id": snapped_nid,
             })
         elif aeroway == "holding_position":
             graph["holding_points"].append({
                 "ref": raw_ref,
                 "runway": str(props.get("runway") or "").strip(),
+                "is_runway": False,
                 "lat": lat,
                 "lon": lon,
                 "node_id": snapped_nid,
@@ -191,10 +198,24 @@ def _load_geojson_graph(filepath: str, junction_tolerance_m: float = 25.0) -> di
     return graph
 
 
+def get_sim_graph(icao: str) -> dict | None:
+    """AI traffic only: the network that matches the scenery you see. No chart/OSM fallback."""
+    path = find_fg_groundnet((icao or "").upper())
+    if path is None:
+        return None
+    try:
+        graph = load_groundnet_graph(path)
+    except Exception as e:
+        print(f"[Taxi Graph Error]: Failed loading groundnet {path}: {e}")
+        return None
+    return graph if graph.get("edges") else None
+
+
 def get_taxi_graph(icao: str, lat: float, lon: float) -> dict:
+    """Instructions to the user: hand-mapped chart first, then scenery, then OSM."""
     icao = (icao or "").upper()
 
-    # 1. Check local hand-mapped GeoJSON first (e.g., cache_dir/airports/HUEN.geojson)
+    # 1. Hand-mapped GeoJSON from real charts (cache_dir/airports/<ICAO>.geojson)
     geojson_path = os.path.join(CUSTOM_GEOJSON_DIR, f"{icao}.geojson")
     if os.path.isfile(geojson_path):
         try:
@@ -204,7 +225,12 @@ def get_taxi_graph(icao: str, lat: float, lon: float) -> dict:
         except Exception as e:
             print(f"[Taxi Graph Error]: Failed loading {geojson_path}: {e}")
 
-    # 2. Check cached Overpass OSM graph
+    # 2. FlightGear's own groundnet
+    graph = get_sim_graph(icao)
+    if graph:
+        return graph
+
+    # 3. Check cached Overpass OSM graph
     cache = {}
     if os.path.isfile(GRAPH_CACHE_FILE):
         try:
@@ -221,7 +247,7 @@ def get_taxi_graph(icao: str, lat: float, lon: float) -> dict:
     ):
         return cache[icao]
 
-    # 3. Query Overpass API as fallback
+    # 4. Query Overpass API as final fallback
     last_fail = _FAILED_ICAO_TIMESTAMPS.get(icao, 0.0)
     if time.time() - last_fail < RETRY_COOLDOWN_SEC:
         return {"nodes": {}, "edges": [], "aprons": []}
@@ -280,8 +306,10 @@ def get_taxi_graph(icao: str, lat: float, lon: float) -> dict:
     if graph["edges"]:
         cache[icao] = graph
         try:
-            with open(GRAPH_CACHE_FILE, "w", encoding="utf-8") as f:
+            tmp: str = f"{GRAPH_CACHE_FILE}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(cache, f)
+            os.replace(tmp, GRAPH_CACHE_FILE)  # rename() fails on Windows if the file exists
         except Exception:
             pass
     else:
@@ -296,7 +324,6 @@ def find_nearest_taxiway(graph: dict, ac_lat: float, ac_lon: float) -> tuple[str
     edges = graph.get("edges", [])
     twy_nodes = {}
 
-    # Include both named taxiways and unnamed taxilanes so parked aircraft snap to their stand lane
     for edge in edges:
         u, v, ref, is_rwy = edge[0], edge[1], edge[2], edge[3]
         if not is_rwy:
@@ -313,7 +340,6 @@ def find_nearest_taxiway(graph: dict, ac_lat: float, ac_lon: float) -> tuple[str
         key=lambda n: _haversine_m(ac_lat, ac_lon, nodes[n][0], nodes[n][1]),
     )
     return nearest_node, twy_nodes[nearest_node]
-
 
 def _run_dijkstra(
     graph: dict,
@@ -338,12 +364,12 @@ def _run_dijkstra(
 
         if u in nodes and v in nodes:
             dist = _haversine_m(nodes[u][0], nodes[u][1], nodes[v][0], nodes[v][1])
-            if is_rwy and target_id and target_id in ref:
+            if is_rwy and target_id and target_id in ref.replace("RWY ", "").split("/"):
                 weight = dist * 5000.0
             elif is_rwy:
                 weight = dist * 2.5
             elif not ref:
-                weight = dist * 1.3  # Prefer main taxiways over cutting through apron taxilanes
+                weight = dist * 1.3
             else:
                 weight = dist
 
@@ -361,14 +387,21 @@ def _run_dijkstra(
 
     goal_node = min(connected, key=lambda n: _haversine_m(goal_lat, goal_lon, nodes[n][0], nodes[n][1]))
 
+    # Trivial case: aircraft is already on the goal node (no movement needed).
+    if start_node == goal_node:
+        if start_twy:
+            return [start_twy]
+        return []
+
     hold_by_node = {}
     for hp in graph.get("holding_points", []):
         nid = hp.get("node_id")
         if nid:
             hold_by_node[nid] = hp
 
-    # Each step tuple: (ref, raw_dist, is_rwy, node_id, is_oneway)
-    pq = [(0.0, start_node, [(start_twy, 0.0, False, start_node, False)] if start_twy else [])]
+    # Seed the search with the first taxiway ref so route reconstruction has a starting step.
+    seed_steps = [(start_twy, 0.0, False, start_node, False)] if start_twy else [("", 0.0, False, start_node, False)]
+    pq = [(0.0, start_node, seed_steps)]
     visited = set()
     while pq:
         cost, curr, steps = heapq.heappop(pq)
@@ -384,7 +417,7 @@ def _run_dijkstra(
                     if rwy_flag and target_id in ref.replace("RWY ", "").split("/"):
                         break
                     hp = hold_by_node.get(nid)
-                    if hp and target_id in hp.get("runway", "").split("/"):
+                    if hp and target_id in (hp.get("runway") or "").split("/"):
                         if is_ow and hp.get("ref", "") != ref:
                             continue
                         last_hold_idx = idx
@@ -403,10 +436,10 @@ def _run_dijkstra(
                     truncated_steps.append(steps[idx])
                     hp = hold_by_node.get(nid)
                     if hp:
-                        hp_rwys = hp.get("runway", "").split("/")
+                        hp_rwys = (hp.get("runway") or "").split("/")
                         if target_id and target_id in hp_rwys:
                             continue
-                        cross_rwy = hp.get("runway", "")
+                        cross_rwy = hp.get("runway") or ""
                         hold_ref = hp.get("ref", "").upper()
                         hold_instruction = (
                             f"HOLD SHORT RWY {cross_rwy} AT {hold_ref}" if hold_ref else f"HOLD SHORT RWY {cross_rwy}"
@@ -435,7 +468,6 @@ def _run_dijkstra(
                 else:
                     clean_route.append(ref)
 
-            # Collapse single-junction bounce artifacts like ['D', 'A3', 'D'] -> ['D']
             deduped = []
             for step in clean_route:
                 if len(deduped) >= 2 and deduped[-2] == step and not deduped[-1].startswith(("CROSS ", "TAXI ")):
@@ -444,7 +476,6 @@ def _run_dijkstra(
                     deduped.append(step)
 
             if hold_instruction:
-                # If the final taxiway matches the holding point name, merge them instead of repeating it
                 if deduped and hold_ref and deduped[-1].upper() == hold_ref:
                     deduped[-1] = hold_instruction
                 else:
@@ -483,15 +514,17 @@ def find_taxi_to_apron(
     graph = get_taxi_graph(icao, ac_lat, ac_lon)
     req = pilot_request.upper()
 
-    # 1. Check if pilot requested a specific Gate or Stand (e.g., "Gate 51", "Stand 22")
-    for spot in graph.get("parking", []):
-        spot_name = spot.get("name", "").upper()
-        if spot_name and spot_name in req:
-            return _run_dijkstra(
-                graph, ac_lat, ac_lon, spot["lat"], spot["lon"], active_rwy_id=active_rwy_id, is_departure=False
-            )
+    # Match parking spots on a longest-first basis so "GATE 7" wins over "GATE 71" etc.
+    parking_spots = [s for s in graph.get("parking", []) if s.get("name") and _request_matches(req, s["name"].upper())]
+    if parking_spots:
+        best = max(
+            parking_spots,
+            key=lambda s: len(s["name"].upper()) - _haversine_m(ac_lat, ac_lon, s["lat"], s["lon"]) / 1e6,
+        )
+        return _run_dijkstra(
+            graph, ac_lat, ac_lon, best["lat"], best["lon"], active_rwy_id=active_rwy_id, is_departure=False
+        )
 
-    # 2. Otherwise route to a matching Apron polygon
     aprons = graph.get("aprons", [])
     if not aprons:
         return []
@@ -499,20 +532,16 @@ def find_taxi_to_apron(
     candidates = [a for a in aprons if _haversine_m(ac_lat, ac_lon, a["lat"], a["lon"]) > 120.0] or aprons
 
     chosen = None
-    for a in candidates:
-        if a.get("name") and a["name"].upper() in req:
-            chosen = a
-            break
-
-    if not chosen:
-        if any(k in req for k in ("EAST", "MILITARY", "APRON 2", "APRON TWO", "OLD")):
-            chosen = max(candidates, key=lambda a: a["lon"])
-        elif any(k in req for k in ("WEST", "MAIN", "TERMINAL")):
-            chosen = min(candidates, key=lambda a: a["lon"])
-        elif "NORTH" in req:
-            chosen = max(candidates, key=lambda a: a["lat"])
-        elif "SOUTH" in req:
-            chosen = min(candidates, key=lambda a: a["lat"])
+    matched = [a for a in candidates if a.get("name") and _request_matches(req, a["name"].upper())]
+    if matched:
+        chosen = max(matched, key=lambda a: len(a["name"].upper()))
+    else:
+        # compass words work at any airport; otherwise take the nearest apron
+        compass = {"EAST": (max, "lon"), "WEST": (min, "lon"), "NORTH": (max, "lat"), "SOUTH": (min, "lat")}
+        word = next((w for w in compass if _request_matches(req, w)), None)
+        if word:
+            pick, axis = compass[word]
+            chosen = pick(candidates, key=lambda a: a[axis])
         else:
             chosen = min(candidates, key=lambda a: _haversine_m(ac_lat, ac_lon, a["lat"], a["lon"]))
 

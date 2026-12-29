@@ -12,6 +12,7 @@ import sounddevice as sd
 from scipy.io.wavfile import write
 from airports.database import get_nearby_airport_names
 from flightgear.models import AircraftContext
+from audio.radio_bus import FrequencyBus
 from config import cfg
 
 _client: Groq | None = None
@@ -222,12 +223,13 @@ def _is_garbage_transcript(text: str) -> bool:
         return True
     return False
 
-def record_and_transcribe(ctx_hint: AircraftContext) -> str:
+def record_and_transcribe(ctx_hint: AircraftContext, radio_bus: FrequencyBus) -> str:
     ptt = _get_ptt()
     print(f"\n[READY] Hold '{cfg.audio.ptt_key}' to talk...")
 
     # Block efficiently until PTT is pressed (zero CPU spin, zero device scanning)
     ptt.pressed.wait()
+    radio_bus.set_user_tx(transmitting=True)
 
     print("[TRANSMITTING] Listening...")
     audio_chunks: list[np.ndarray] = []
@@ -235,14 +237,17 @@ def record_and_transcribe(ctx_hint: AircraftContext) -> str:
     def callback(indata, frames, time_info, status):
         audio_chunks.append(indata.copy())
 
-    with sd.InputStream(
-        samplerate=cfg.audio.sample_rate,
-        device=cfg.audio.input_device,
-        channels=1,
-        callback=callback,
-    ):
-        while ptt.pressed.is_set():
-            time.sleep(0.02)
+    try:
+        with sd.InputStream(
+            samplerate=cfg.audio.sample_rate,
+            device=cfg.audio.input_device,
+            channels=1,
+            callback=callback,
+        ):
+            while ptt.pressed.is_set():
+                time.sleep(0.02)
+    finally:
+        radio_bus.set_user_tx(False)
 
     print("[PROCESSING] Transcribing via Groq...")
     audio_data = np.concatenate(audio_chunks, axis=0)

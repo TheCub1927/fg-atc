@@ -302,34 +302,30 @@ def _load_scenery_apt_frequencies() -> dict[str, dict[str, float]]:
 
     return freqs
 
-@lru_cache(maxsize=1)
-def _load_scenery_apt_frequencies() -> dict[str, dict[str, float]]:
-    """Parses 50-56 comm frequencies from all active custom scenery apt.dat files."""
-    freqs: dict[str, dict[str, float]] = {}
-    for path in _discover_custom_apt_files():
-        current_icao = None
-        try:
-            with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                for raw_line in f:
-                    parts = raw_line.strip().split()
-                    if not parts:
-                        continue
-                    code = parts[0]
-                    if code in ("1", "16", "17") and len(parts) >= 5:
-                        current_icao = parts[4].upper()
-                        freqs.setdefault(current_icao, {})
-                    elif code == "1302" and len(parts) >= 3 and parts[1] == "icao_code":
-                        new_icao = parts[2].upper()
-                        if current_icao and current_icao in freqs and new_icao != current_icao:
-                            freqs[new_icao] = freqs[current_icao]
-                        current_icao = new_icao
-                    elif code in APT_DAT_COMM_CODES and current_icao and len(parts) >= 2:
-                        role = APT_DAT_COMM_CODES[code]
-                        mhz = round(float(parts[1]) / 100.0, 3)
-                        freqs[current_icao].setdefault(role, mhz)
-        except Exception as e:
-            print(f"[Custom Scenery apt.dat Warning]: {e}")
-    return freqs
+def _fix_runways(runways: list[dict]) -> None:
+    """Uses the two ends of each runway to check what FlightGear stored, whatever the units."""
+    def offset(a, b):
+        east = (b["lon"] - a["lon"]) * math.cos(math.radians(a["lat"])) * 111320.0
+        north = (b["lat"] - a["lat"]) * 111320.0
+        h = math.radians(a["heading"])
+        return east * math.sin(h) + north * math.cos(h), east * math.cos(h) - north * math.sin(h)
+
+    centred = []
+    for r in runways:
+        for o in runways:
+            if abs((r["heading"] - o["heading"]) % 360.0 - 180.0) >= 1.0:
+                continue
+            along, cross = offset(r, o)
+            if abs(cross) < 60.0 and along > 300.0:        # separate ends: their distance IS the length
+                r["length_m"] = along
+            elif abs(cross) < 60.0 and abs(along) < 100.0:  # both at the centre
+                centred.append(r)
+    for r in centred:
+        back = r["length_m"] / 2.0
+        h = math.radians(r["heading"])
+        r["lon"] -= back * math.sin(h) / (111320.0 * math.cos(math.radians(r["lat"])))
+        r["lat"] -= back * math.cos(h) / 111320.0
+
 
 @lru_cache(maxsize=64)
 def get_airport_info(icao: str) -> dict:
@@ -373,24 +369,37 @@ def get_airport_info(icao: str) -> dict:
             info["name"] = clean_name
             info["elevation_ft"] = int(round(float(elev_m or 0) * 3.28084))
 
-            # 2. Fetch Runways & Exact Threshold Coordinates
+            # 2. Fetch Runways & Exact Threshold Coordinates (inspect columns safely across FG versions)
+            cur.execute("PRAGMA table_info(runway)")
+            rwy_cols = {row[1] for row in cur.fetchall()}
+
+            # despite its name, length_ft holds metres on FlightGear caches seen so far
+            len_col = ("r.length_ft" if "length_ft" in rwy_cols
+                       else "r.length_m" if "length_m" in rwy_cols
+                       else "r.length" if "length" in rwy_cols else "0")
+            disp_col = "r.displaced_threshold" if "displaced_threshold" in rwy_cols else "0"
+
             cur.execute(
-                """
-                SELECT p.ident, r.heading, p.lat, p.lon
+                f"""
+                SELECT p.ident, r.heading, p.lat, p.lon, {len_col}, {disp_col}
                 FROM positioned p
                 JOIN runway r ON p.rowid = r.rowid
                 WHERE p.airport = ?
                 """,
                 (apt_rowid,),
             )
-            for rwy_ident, rwy_hdg, r_lat, r_lon in cur.fetchall():
+            for rwy_ident, rwy_hdg, r_lat, r_lon, length_m, disp_m in cur.fetchall():
                 if rwy_ident:
                     info["runways"].append({
                         "id": rwy_ident.strip(),
-                        "heading": round(float(rwy_hdg), 1),
+                        "heading": round(float(rwy_hdg), 3),
                         "lat": float(r_lat),
                         "lon": float(r_lon),
+                        "length_m": float(length_m or 0.0),
+                        "displaced_threshold_m": float(disp_m or 0.0),
                     })
+
+            _fix_runways(info["runways"])
 
             # 3. Fetch Comm Frequencies linked to this airport's rowid
             cur.execute(

@@ -14,9 +14,24 @@ ICAO_ALPHABET = {
     "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Niner",
 }
 
+
+AIRLINE_NAMES = {
+    "UGD": "Crested", "ETH": "Ethiopian", "KQA": "Kenya", "RWD": "Rwandair", "KLM": "KLM",
+    "BAW": "Speedbird", "AFR": "Airfrans", "DLH": "Lufthansa", "BEL": "Beeline", "SWR": "Swiss",
+    "FIN": "Finnair", "LOT": "LOT", "LGL": "Luxair", "RJA": "Jordanian", "SBI": "Siberian Airlines",
+    "ROT": "Tarom", "BCS": "Eurotrans", "TSC": "Transat", "AAL": "American", "UAL": "United", "DAL": "Delta",
+    "UPS": "UPS", "FDX": "FedEx", "CFG": "Condor", "EXS": "Channex", "ICE": "Iceair",
+    "CCA": "Air China", "KZR": "Astanaline", "AHY": "Azal", "UZB": "Uzbek", "TUA": "Turkmenistan",
+}
+
+
 def callsign_to_phonetic(raw_cs: str) -> str:
     cleaned = "".join(ch for ch in raw_cs.upper() if ch.isalnum())
+    name, number = AIRLINE_NAMES.get(cleaned[:3]), cleaned[3:]
+    if name and number[:1].isdigit():
+        return f"{name} {' '.join(ICAO_ALPHABET.get(ch, ch) for ch in number)}"
     return " ".join(ICAO_ALPHABET.get(ch, ch) for ch in cleaned)
+
 
 class FGTelemetryReceiver:
     def __init__(self):
@@ -46,8 +61,11 @@ class FGTelemetryReceiver:
             is_live = (time.time() - self.last_rx_time) < cfg.flightgear.timeout and self.latest_packet is not None
             return is_live, list(self.latest_packet) if self.latest_packet else None
 
+
 _receiver: FGTelemetryReceiver | None = None
 _receiver_lock = threading.Lock()
+
+
 def get_receiver() -> FGTelemetryReceiver:
     global _receiver
     if _receiver is None:
@@ -56,18 +74,20 @@ def get_receiver() -> FGTelemetryReceiver:
                 _receiver = FGTelemetryReceiver()
     return _receiver
 
+
 _out_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 _was_connected = True
-
 _hb_counter = 0
 
-def send_fg_atc_text(text: str = "", test_ptt: bool = False) -> None:
+
+def send_fg_atc_text(text: str = "", test_ptt: bool = False, ai_cmd: str = "") -> None:
     global _hb_counter
     _hb_counter += 2
     clean_text = text.replace("|", " ").replace("\n", " ").strip()
-    payload = f"{clean_text}|{_hb_counter}|{1 if test_ptt else 0}\n".encode("utf-8")
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(payload, (cfg.flightgear.host, cfg.flightgear.udp_out))
+    clean_ai = ai_cmd.replace("|", " ").replace("\n", " ").strip()
+    payload = f"{clean_text}|{_hb_counter}|{1 if test_ptt else 0}|{clean_ai}\n".encode("utf-8")
+    _out_sock.sendto(payload, (cfg.flightgear.host, cfg.flightgear.udp_out))
+
 
 def get_sim_telemetry() -> SimTelemetry:
     global _was_connected

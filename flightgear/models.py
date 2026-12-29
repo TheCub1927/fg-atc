@@ -35,3 +35,4 @@ class AircraftContext:
     vfr_cruise_alt: int = 6500
     circuit_alt: int = 1000
     tuned_role: str | None = None  # Set dynamically when a station is resolved
+    traffic_summary: str = ""  # Set dynamically by traffic manager

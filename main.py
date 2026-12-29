@@ -1,14 +1,31 @@
 import asyncio
+import signal
+import sys
 import time
 from atc_engine.atis import atis_broadcaster
 from atc_engine.brain import process_transmission
-from atc_engine.context import build_aircraft_context  # UPDATED IMPORT
-from flightgear.client import get_receiver, send_fg_atc_text
-from flightgear.models import AircraftContext
+from atc_engine.context import build_aircraft_context
 from audio.ptt_stt import record_and_transcribe
-from audio.tts import speak_atc, play_atis_stream
+from audio.radio_bus import FrequencyBus
+from audio.tts import play_atis_stream, play_radio_clip, stop_atc_audio
 from config import cfg
+from flightgear.client import get_receiver, get_sim_telemetry, send_fg_atc_text
+from flightgear.models import AircraftContext
 from flightgear.radio_state import resolve_tuned_station
+from traffic.manager import TrafficManager
+
+
+async def tuning_loop(radio_bus: FrequencyBus):
+    """Follows the COM1 knob closely; building the full context is too slow for that."""
+    while True:
+        try:
+            sim = get_sim_telemetry()
+            radio_on = cfg.debug.bypass_radio or sim.radio_powered
+            await radio_bus.on_frequency_changed(sim.com1 if sim.fg_connected else None, radio_on)
+        except Exception as e:
+            print(f"[Tuning Warning]: {e}")
+        await asyncio.sleep(0.05)
+
 
 async def telemetry_loop(state: dict[str, AircraftContext | None]):
     last_hb = 0.0
@@ -26,13 +43,14 @@ async def telemetry_loop(state: dict[str, AircraftContext | None]):
             print(f"[Telemetry Warning]: {e}")
         await asyncio.sleep(0.25)
 
+
 async def atis_monitor_loop(state: dict[str, AircraftContext | None]):
     atis_task: asyncio.Task | None = None
     precache_task: asyncio.Task | None = None
 
     while True:
         try:
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.1)
             ctx = state["ctx"]
             if ctx is None:
                 continue
@@ -46,6 +64,11 @@ async def atis_monitor_loop(state: dict[str, AircraftContext | None]):
 
             if on_atis and (atis_task is None or atis_task.done()):
                 mp3_path, start_sec, silence_wait, broadcast = await atis_broadcaster.get_live_stream(ctx)
+                # Re-verify pilot didn't tune off ATIS while awaiting get_live_stream
+                still_conn, still_role, _ = resolve_tuned_station(ctx, quiet=True)
+                if not (still_conn and still_role == "ATIS"):
+                    continue
+
                 if silence_wait > 0:
                     print(f"\n[ATIS {tuned_mhz:.3f} MHz]: (carrier pause {silence_wait:.1f}s -> starting from 0.0s)")
                 else:
@@ -62,24 +85,18 @@ async def atis_monitor_loop(state: dict[str, AircraftContext | None]):
             print(f"[ATIS Monitor Warning]: {e}")
             await asyncio.sleep(1.0)
 
-async def main():
-    print("=== FlightGear AI ATC (Modular Engine) Ready ===")
-    state: dict[str, AircraftContext | None] = {"ctx": None}
-    
-    get_receiver()  # Initialize the FlightGear UDP receiver
-    asyncio.create_task(telemetry_loop(state))
-    asyncio.create_task(atis_monitor_loop(state))
 
-    while True:
+async def voice_loop(state: dict[str, AircraftContext | None], radio_bus: FrequencyBus,
+                     traffic_manager: TrafficManager, shutdown_event: asyncio.Event):
+    while not shutdown_event.is_set():
         if state["ctx"] is None:
             await asyncio.sleep(0.1)
             continue
 
-        transcript = await asyncio.to_thread(record_and_transcribe, state["ctx"])
+        transcript = await asyncio.to_thread(record_and_transcribe, state["ctx"], radio_bus)
         if not transcript:
             continue
 
-        # Grab the latest live snapshot right when pilot finishes speaking
         ctx = state["ctx"]
         if ctx is None:
             continue
@@ -93,11 +110,71 @@ async def main():
             print("[RADIO OFF] Aircraft avionics/COM1 unpowered. Transmission ignored.")
             continue
 
+        # Inject live AI traffic positions into context for Groq ATC sequencing
+        ctx.traffic_summary = traffic_manager.get_prompt_traffic_summary(ctx)
+
         reply = await asyncio.to_thread(process_transmission, transcript, ctx)
         if reply:
-            await speak_atc(reply)
+            await radio_bus.broadcast(
+                freq_mhz=tuned_mhz,
+                callsign=active_role.title(),
+                sender_type="ATC",
+                text=reply,
+                voice_id=cfg.audio.voice,
+                to_user=True,
+            )
         else:
+            radio_bus.release(tuned_mhz)
             print("[ATC]: (Radio silence — readback correct)")
+
+
+async def main():
+    print("=== FlightGear AI ATC + Traffic Engine Ready ===")
+    print("[INFO] Press Ctrl+C once for a graceful exit; press again to force quit.")
+    state: dict[str, AircraftContext | None] = {"ctx": None}
+
+    radio_bus = FrequencyBus(play_clip_fn=play_radio_clip, stop_clip_fn=stop_atc_audio)
+    traffic_manager = TrafficManager(radio_bus=radio_bus)
+
+    get_receiver()
+    telemetry_task = asyncio.create_task(telemetry_loop(state))
+    tuning_task = asyncio.create_task(tuning_loop(radio_bus))
+    atis_task = asyncio.create_task(atis_monitor_loop(state))
+    traffic_task = asyncio.create_task(traffic_manager.run_loop(state))
+
+    shutdown_event = asyncio.Event()
+
+    def request_shutdown():
+        if shutdown_event.is_set():
+            print("\n[SHUTDOWN] Forced exit.")
+            for task in asyncio.all_tasks(asyncio.get_running_loop()):
+                task.cancel()
+            sys.exit(1)
+        print("\n[SHUTDOWN] Exiting gracefully... (Ctrl+C again to force)")
+        shutdown_event.set()
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, request_shutdown)
+
+    voice_task = asyncio.create_task(voice_loop(state, radio_bus, traffic_manager, shutdown_event))
+
+    try:
+        await shutdown_event.wait()
+    except asyncio.CancelledError:
+        pass
+
+    print("[SHUTDOWN] Stopping audio and background tasks...")
+    await stop_atc_audio()
+
+    for task in (telemetry_task, tuning_task, atis_task, traffic_task, voice_task):
+        task.cancel()
+    await asyncio.gather(telemetry_task, tuning_task, atis_task, traffic_task, voice_task,
+                         return_exceptions=True)
+
+    print("[SHUTDOWN] Goodbye.")
+    sys.exit(0)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
