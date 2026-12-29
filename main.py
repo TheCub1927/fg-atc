@@ -1,4 +1,5 @@
 import asyncio
+import os
 import signal
 import sys
 import time
@@ -86,6 +87,16 @@ async def atis_monitor_loop(state: dict[str, AircraftContext | None]):
             await asyncio.sleep(1.0)
 
 
+class LiveContext:
+    """Always reads the newest context. Speech-to-text runs after PTT, which may be long after the call."""
+
+    def __init__(self, state):
+        self._state = state
+
+    def __getattr__(self, name):
+        return getattr(self._state["ctx"], name)
+
+
 async def voice_loop(state: dict[str, AircraftContext | None], radio_bus: FrequencyBus,
                      traffic_manager: TrafficManager, shutdown_event: asyncio.Event):
     while not shutdown_event.is_set():
@@ -93,7 +104,7 @@ async def voice_loop(state: dict[str, AircraftContext | None], radio_bus: Freque
             await asyncio.sleep(0.1)
             continue
 
-        transcript = await asyncio.to_thread(record_and_transcribe, state["ctx"], radio_bus)
+        transcript = await asyncio.to_thread(record_and_transcribe, LiveContext(state), radio_bus)
         if not transcript:
             continue
 
@@ -149,7 +160,7 @@ async def main():
             print("\n[SHUTDOWN] Forced exit.")
             for task in asyncio.all_tasks(asyncio.get_running_loop()):
                 task.cancel()
-            sys.exit(1)
+            os._exit(1)
         print("\n[SHUTDOWN] Exiting gracefully... (Ctrl+C again to force)")
         shutdown_event.set()
 
@@ -158,6 +169,13 @@ async def main():
         loop.add_signal_handler(sig, request_shutdown)
 
     voice_task = asyncio.create_task(voice_loop(state, radio_bus, traffic_manager, shutdown_event))
+
+    def report_crash(task):
+        if not task.cancelled() and task.exception():
+            print(f"[FATAL] Voice loop stopped: {task.exception()!r}")
+            shutdown_event.set()
+
+    voice_task.add_done_callback(report_crash)
 
     try:
         await shutdown_event.wait()
@@ -172,8 +190,8 @@ async def main():
     await asyncio.gather(telemetry_task, tuning_task, atis_task, traffic_task, voice_task,
                          return_exceptions=True)
 
-    print("[SHUTDOWN] Goodbye.")
-    sys.exit(0)
+    print("[SHUTDOWN] Goodbye.", flush=True)
+    os._exit(0)       # the PTT wait runs in a thread that would otherwise keep the process alive
 
 
 if __name__ == "__main__":

@@ -32,8 +32,13 @@ def test_squawk_hyphen_between_digits_means_two():
     assert ptt_stt._normalize_squawk_digits("squawk 45-7") == "squawk 4527"
 
 
-def test_squawk_oh_to_zero():
-    assert ptt_stt._normalize_squawk_digits("squawk zero one oh zero") == "squawk 0100"
+def test_spoken_digits_do_not_map_oh_to_zero():
+    assert "oh" not in ptt_stt.SPOKEN_DIGITS
+
+
+def test_squawk_oh_is_not_zero():
+    # This pilot says "zero", never "oh"; leave a squawk containing "oh" untouched.
+    assert ptt_stt._normalize_squawk_digits("squawk zero one oh zero") == "squawk zero one oh zero"
 
 
 def test_squawk_niner_to_nine():
@@ -69,6 +74,11 @@ def test_phonetic_xray():
     # Note: "x ray" (space-separated) splits into tokens so the "x ray" key does not fire;
     # only the hyphenated form is merged.
     assert _normalize_phonetic_tokens("x ray") == "x ray"
+
+
+def test_phonetic_oh_is_not_zero():
+    assert _normalize_phonetic_tokens("oh") == "oh"
+    assert _normalize_phonetic_tokens("0") == "zero"
 
 
 def test_phonetic_digits_map_to_words():

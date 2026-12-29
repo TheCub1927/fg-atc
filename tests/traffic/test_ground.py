@@ -211,3 +211,42 @@ def test_update_reaches_full_and_clears_block_s():
     # reached the full hold with nothing in the way -> no block
     assert ac.granted == pytest.approx(1000.0, abs=1.0)
     assert ac.block_s is None
+
+def test_blocked_runway_points_block_taxi_route():
+    gc = GroundController()
+    gc.blocked_points = [(0.0, 0.0), (500.0, 0.0), (1000.0, 0.0)]
+    crossing = Path([(500.0, -100.0), (500.0, 100.0)], radius=50.0)
+
+    assert gc.sits_on(crossing, 10.0, {}) is True
+
+    ac = make_ac(1, crossing)
+    assert gc.clear_to_start(ac, crossing, crossing, {1: ac}) is False
+
+
+def test_ground_controller_uses_user_size():
+    gc = GroundController()
+    gc.user_xy = (0.0, 0.0)
+    gc.user_size = 34.0
+    path = Path([(45.0, 0.0), (45.0, 100.0)], radius=50.0)
+
+    assert gc.sits_on(path, 10.0, {}) is True
+
+
+def test_attach_user_publishes_position_size_and_blockage():
+    import types
+
+    from traffic.classes import CLASSES
+
+    gc = GroundController()
+    user = types.SimpleNamespace(x=12.0, y=34.0, perf=CLASSES["heavy"])
+
+    gc.attach_user(user, [(0.0, 0.0), (1000.0, 0.0)])
+
+    assert gc.user_xy == (12.0, 34.0)
+    assert gc.user_size == CLASSES["heavy"].size
+    assert gc.blocked_points == [(0.0, 0.0), (1000.0, 0.0)]
+
+    gc.attach_user(None, [])
+    assert gc.user_xy is None
+    assert gc.user_size == USER_SIZE
+    assert gc.blocked_points == []

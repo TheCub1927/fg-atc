@@ -50,6 +50,8 @@ class AIAircraft:
     vs: float = 0.0            # ft/s
     travelled: float = 0.0
     aim_dist: float = 0.0      # metres still to run to the aiming point
+    exit_xy: tuple | None = None   # where this arrival leaves the runway
+    turnoff: float = 0.0           # the same, as metres along the runway
 
     lat = property(lambda self: self.frame.ll(self.x, self.y)[0])
     lon = property(lambda self: self.frame.ll(self.x, self.y)[1])
@@ -148,5 +150,9 @@ class AIAircraft:
 
     def _rollout(self, dt):
         self.pitch = approach(self.pitch, 0.0, 1.5 * dt)     # nose comes down gently
-        self.v = max(min(30.0, self.perf.v_app * 0.3) * KT, self.v - 1.8 * dt)
+        slow = min(30.0, self.perf.v_app * 0.3) * KT
+        if self.exit_xy:        # don't crawl down a long runway: stay quick until the exit is near
+            left = math.dist((self.x, self.y), self.exit_xy)
+            slow = max(slow, min(70.0 * KT, math.sqrt(slow * slow + 2 * 1.0 * left)))
+        self.v = max(slow, self.v - 1.8 * dt)
         self._move(dt)

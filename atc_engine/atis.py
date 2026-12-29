@@ -87,9 +87,9 @@ def _lib_to_metardata(metar: str, year: int | None = None, month: int | None = N
         except (IndexError, TypeError, ValueError, AttributeError):
             continue
     if cloud_parts:
-        d.clouds_spoken = ". ".join(cloud_parts) + "."
+        d.clouds_spoken = ". ".join(cloud_parts)
     elif d.visibility_spoken == "visibility ten kilometers or more":
-        d.clouds_spoken = "no significant cloud."
+        d.clouds_spoken = "no significant cloud"
 
     # Temperature / dew point: Datatype temperature; extract Celsius via .value("C").
     t = getattr(m, "temp", None)

@@ -1,9 +1,14 @@
 import asyncio
+import random
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from audio.tts import RATE, receiver, synthesize
 from config import cfg
+
+
+# how long the controller checks things before answering an AI pilot's request (readbacks aren't delayed)
+THINK_SEC = (4.0, 8.0)
 
 
 @dataclass
@@ -25,6 +30,8 @@ class FrequencyBus:
         self._stop_clip = stop_clip_fn
         self.user_transmitting = False
         self._held: dict[str, float] = {}     # frequency kept clear for the user until this time
+        self._turns: dict[str, asyncio.Lock] = {}    # one AI exchange at a time per frequency
+        self._asked: dict[str, float] = {}           # AI callsign -> when its unanswered request ended
         self._current_tuned_mhz: float | None = None
         self._playback_task: asyncio.Task | None = None
 
@@ -110,14 +117,29 @@ class FrequencyBus:
             if to_user:
                 self.hold(freq_mhz, 9.0)
 
-    async def exchange(self, freq_mhz: float, messages: list[tuple[str, str, str, str]]):
-        """Call, reply and readback back to back: nobody else gets the frequency in between."""
+    async def exchange(self, freq_mhz: float, messages: list[tuple[str, str, str, str]], about: str = ""):
+        """An AI aircraft's call, reply and readback. `about` is that aircraft's callsign.
+
+        The frequency stays free while the controller is thinking, so the user can be answered then.
+        """
         for _, _, text, voice in messages:                  # render ahead so replies don't lag
             asyncio.create_task(synthesize(text, voice)).add_done_callback(
                 lambda t: t.cancelled() or t.exception())
-        async with self._airtime(freq_mhz):
-            for message in messages:
-                await self._transmit(freq_mhz, *message)
+        is_request = messages[0][1] == "AI_PILOT"
+        async with self._turns.setdefault(self._key(freq_mhz), asyncio.Lock()):
+            rest = list(messages)
+            while rest:
+                if rest[0][1] == "ATC" and about in self._asked:
+                    ready_at = self._asked.pop(about) + random.uniform(*THINK_SEC)
+                    await asyncio.sleep(max(0.0, ready_at - time.monotonic()))
+                async with self._airtime(freq_mhz):
+                    while rest:
+                        message = rest.pop(0)
+                        await self._transmit(freq_mhz, *message)
+                        if is_request and message[1] == "AI_PILOT":
+                            is_request = False              # later pilot lines are readbacks
+                            self._asked[about] = time.monotonic()
+                            break                           # let go of the frequency before replying
 
     async def _transmit(self, freq_mhz: float, callsign: str, sender_type: str, text: str, voice_id: str):
         k = self._key(freq_mhz)

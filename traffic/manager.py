@@ -9,7 +9,7 @@ from atc_engine.atis import atis_broadcaster
 from atc_engine.brain import state as atc_state
 from atc_engine.pattern_tracker import detect_circuit_leg
 from atc_engine.prompts import _spoken_runway
-from atc_engine.runway import runway_state
+from atc_engine.runway import reciprocal, runway_state
 from audio.radio_bus import FrequencyBus
 from config import BASE_DIR, cfg
 from flightgear.client import callsign_to_phonetic, send_fg_atc_text
@@ -18,6 +18,7 @@ from traffic.airfield import Airfield, Runway
 from traffic.classes import CLASSES, classify
 from traffic.ground import GroundController
 from traffic.motion import Frame, turn_angle
+from traffic.tower import CLEAR_TO_LAND_AT, USER, Arrival, Departure, Tower
 from traffic.mover import GLIDE, AIAircraft
 from traffic.phraseology import AIPhraseology, wind_phrase
 
@@ -41,6 +42,8 @@ RUNWAY_OCCUPIED_STATES = ("LINEUP", "TAKEOFF", "LANDING_ROLL")
 
 
 NM = 1852.0
+LINEUP_TO_AIRBORNE = 115.0  # radio calls, taxiing on, and the takeoff roll, as measured in simulation
+BASE_TO_RUNWAY = 35.0       # call the base turn once the runway will be clear within this long
 ORDINALS = {2: "two", 3: "three", 4: "four", 5: "five"}
 TYPE_SPOKEN = {"C172": "light aircraft", "E145": "regional jet", "B738": "jet", "B772": "heavy jet"}
 
@@ -72,18 +75,19 @@ class TrafficManager:
     def __init__(self, radio_bus: FrequencyBus):
         self.bus = radio_bus
         self.aircraft: dict[int, AIAircraft] = {}
+        self.tower = Tower()
+        self._eta: float | None = None
+        self._told_go_around = False
         self._next_slot = 1
         self._last_spawn_time = 0.0
         self._purged_session = False
         self._last_heavy_departure = -HEAVY_WAKE_SEC
         self._user_was_on_runway = False
         self._waiting: set[int] = set()     # departures that can't leave their stand yet
-        self._sequence = None               # AI slot the user follows, or "done"
+        self._sequence = None               # AI slot the user was told to follow
         self._departure_queue: list[int] = []
-        self._runway_owner: int | None = None     # one lock for the runway system
         self.ground = GroundController()
         self._reserved: dict[int, str] = {}       # slot -> stand name
-        self._arrival_pending = False
         self._tasks: set = set()
         self._ctx = None
 
@@ -193,104 +197,193 @@ class TrafficManager:
             await asyncio.sleep(0.2)
         return ac.slot_id in self.aircraft
 
+    # ---------------- the player, as the Tower sees them ----------------
+    def _xy(self, frame, ctx):
+        return frame.xy(ctx.sim.lat, ctx.sim.lon)
+
     def _user_on_runway(self, frame, ctx, rwy: Runway) -> bool:
         ctx = self._ctx or ctx
-        return ctx.sim.on_ground and rwy.contains(frame.xy(ctx.sim.lat, ctx.sim.lon), 60.0)
+        return ctx.sim.on_ground and rwy.contains(self._xy(frame, ctx), 45.0)
 
-    def _user_has_runway(self, frame, ctx, rwy: Runway) -> bool:
-        """Cleared to use it, sitting on it, or visibly on short final."""
-        ctx = self._ctx or ctx
-        if atc_state.landing_cleared or (ctx.sim.on_ground and getattr(atc_state, "runway_entry", False)):
-            return True
-        if atc_state.takeoff_cleared and ctx.sim.on_ground and not atc_state.has_departed:
-            return True
-        if self._user_on_runway(frame, ctx, rwy):
-            return True
-        along, cross = rwy.along_cross(frame.xy(ctx.sim.lat, ctx.sim.lon))
-        height_ft = ctx.sim.alt_msl - (ctx.sim.ground_elev or 0.0)
-        return (not ctx.sim.on_ground and -3 * 1852.0 < along < rwy.length and abs(cross) < 200.0
-                and height_ft < 1200.0 and abs(turn_angle(ctx.sim.heading, rwy.hdg)) < 30.0)
+    def _user_eta(self, ctx, frame, rwy: Runway) -> float | None:
+        """Seconds until the user could be over the threshold, or None if they aren't arriving."""
+        if ctx.sim.on_ground:
+            return None
+        along, cross = rwy.along_cross(self._xy(frame, ctx))
+        height = ctx.sim.alt_msl - (ctx.sim.ground_elev or 0.0)
+        off = abs(turn_angle(ctx.sim.heading, rwy.hdg))
+        if height > 3500.0 or along * along + cross * cross > (10 * NM) ** 2:
+            return None
+        final = off <= 35.0 and abs(cross) < 600.0 and along < 300.0
+        wants = (final or runway_state.user_wants_landing or atc_state.landing_cleared
+                 or atc_state.clearance_type == "VFR_CIRCUITS")
+        if not wants:
+            return None
+        if final:
+            distance = max(0.0, -along)
+        elif off <= 35.0:                       # climbing out or upwind: a whole circuit to go
+            distance = 2.0 * max(along, 0.0) + 5000.0
+        elif off >= 135.0:                      # downwind
+            distance = abs(cross) + max(along, 0.0) + 3000.0
+        else:                                   # base, crosswind, joining
+            distance = abs(cross) + (-along if along < 0 else along + 4000.0)
+        return distance / max(30.0, ctx.sim.groundspeed * 0.514444)
+
+    def _ahead_on_ground(self, ac, frame, rwy: Runway) -> bool:
+        """This AI is in the line right in front of the user, so it has to go first."""
+        ctx = self._ctx
+        if not ctx or not ctx.sim.on_ground or ac.state not in ("TAXI_OUT", "HOLD_SHORT") or ac.v > 1.0:
+            return False
+        user = self._xy(frame, ctx)
+        near = (user[0] - ac.x) ** 2 + (user[1] - ac.y) ** 2 < 150.0 ** 2
+        return near and abs(rwy.along_cross((ac.x, ac.y))[1]) < abs(rwy.along_cross(user)[1]) - 5.0
 
     def _track_user(self, frame, ctx, rwy: Runway):
         """Drop the user's runway clearances once they have finished with the runway."""
-        along, cross = rwy.along_cross(frame.xy(ctx.sim.lat, ctx.sim.lon))
+        along, cross = rwy.along_cross(self._xy(frame, ctx))
         if self._user_on_runway(frame, ctx, rwy):
             self._user_was_on_runway = True
         elif ctx.sim.on_ground and self._user_was_on_runway and abs(cross) > 75.0:
             self._user_was_on_runway = False
             atc_state.landing_cleared = atc_state.takeoff_cleared = atc_state.runway_entry = False
-        elif not ctx.sim.on_ground and along > rwy.length and ctx.sim.groundspeed > 50.0:
+        elif not ctx.sim.on_ground and self._user_was_on_runway and along > rwy.length * 0.6:
             self._user_was_on_runway = False                    # departed or touch-and-go
             atc_state.has_departed = True
-            atc_state.landing_cleared = atc_state.runway_entry = False
+            atc_state.takeoff_cleared = atc_state.landing_cleared = atc_state.runway_entry = False
+            runway_state.user_wants_landing = atc_state.clearance_type == "VFR_CIRCUITS"
+            self.tower.departed(False)
+        if ctx.sim.on_ground:
+            runway_state.user_priority = runway_state.user_wants_landing = False
+            self._sequence, self._told_go_around = None, False
+            runway_state.sequence_note = ""
+
+    # ---------------- the Tower: one plan for everybody ----------------
+    def _occupants(self, ctx, frame, rwy: Runway) -> dict:
+        left = {"LINEUP": 90.0, "TAKEOFF": 20.0, "LANDING_ROLL": 40.0}
+        out = {a.slot_id: (callsign_to_phonetic(a.callsign), left[a.state])
+               for a in self.aircraft.values() if a.state in left}
+        for a in self.aircraft.values():                       # how long this landing really needs
+            if a.state == "LANDING_ROLL":
+                togo = a.turnoff - rwy.along_cross((a.x, a.y))[0]
+                out[a.slot_id] = (out[a.slot_id][0], max(0.0, togo) / min(max(a.v, 15.0), 28.0) + 30.0)   # it slows down, then has to turn off
+        entering = ctx.sim.on_ground and (atc_state.takeoff_cleared or atc_state.runway_entry)
+        if entering or self._user_on_runway(frame, ctx, rwy):
+            out[USER] = (ctx.phonetic_callsign, 70.0)
+        return out
+
+    def _run_tower(self, ctx, frame, rwy: Runway):
+        along, cross = rwy.along_cross(self._xy(frame, ctx))
+        waiting = ctx.sim.on_ground and abs(cross) <= 250.0 and -300.0 <= along <= rwy.length + 300.0
+        lined_up = waiting and atc_state.runway_entry and not atc_state.takeoff_cleared
+        if not waiting or atc_state.takeoff_cleared or atc_state.runway_entry:
+            runway_state.user_ready_at = None
+
+        arrivals = [Arrival(a.slot_id, callsign_to_phonetic(a.callsign), a.aim_dist / max(a.v, 30.0))
+                    for a in self.aircraft.values() if a.state == "ON_FINAL"]
+        eta = self._user_eta(ctx, frame, rwy)
+        self._eta = eta
+        if eta is not None:
+            arrivals.append(Arrival(USER, ctx.phonetic_callsign, eta, priority=runway_state.user_priority))
+
+        departures = []
+        for sid, a in self.aircraft.items():
+            in_front = self._ahead_on_ground(a, a.frame, rwy)
+            if sid in self._departure_queue or (in_front and a.state in ("TAXI_OUT", "HOLD_SHORT")):
+                run = LINEUP_TO_AIRBORNE + (max(0.0, rwy.along_cross((a.x, a.y))[0]) / 14.0 + 30.0 if a.backtrack else 0.0)
+                departures.append(Departure(sid, callsign_to_phonetic(a.callsign), a.queued_at or time.monotonic(),
+                                            run, in_front, a.perf.name == CLASSES["heavy"].name))
+        occupants = self._occupants(ctx, frame, rwy)
+
+        block = ""
+        joined = runway_state.user_ready_at
+        if waiting and not atc_state.takeoff_cleared and not lined_up:
+            backtrack = rwy.length - along < 800.0
+            me = Departure(USER, ctx.phonetic_callsign, joined or time.monotonic(),
+                           75.0 + (max(0.0, along) / 8.0 if backtrack else 0.0))
+            self.tower.update(time.monotonic(), arrivals, departures + [me], occupants)
+            block = self.tower.departure_hold(USER)
+            if joined is not None:
+                departures.append(me)
+        self.tower.update(time.monotonic(), arrivals, departures, occupants)
+        if lined_up and not self.tower.still_safe(USER):
+            block = "traffic"
+
+        runway_state.departure_block = block
+        runway_state.traffic_reason = block if ctx.sim.on_ground else self.tower.landing_hold(USER)
+        ident = str(runway_state.active(ctx)["id"])
+        runway_state.user_needs_backtrack = waiting and rwy.length - along < 800.0
+        runway_state.user_hold_name = reciprocal(ident) if waiting and along > rwy.length / 2 else ident
 
     def _tell_user(self, ctx, text):
         atc_state.radio_history.append({"role": "assistant", "content": text})
         self._start(self.bus.broadcast(self._get_freq(ctx, "TWR"), "Tower", "ATC", text, cfg.audio.voice, to_user=True))
 
-    def _sequence_user(self, ctx, rwy_obj):
-        """Give the user a place behind AI arrivals, then call their base turn."""
-        if ctx.sim.on_ground:
-            self._sequence = None
-            runway_state.sequence_note = ""
+    def _call_user(self, ctx, rwy_obj):
+        """Everything the Tower says to the user without being asked."""
+        if abs(ctx.sim.com1 - self._get_freq(ctx, "TWR")) > cfg.flightgear.freq_tolerance:
             return
-        tuned = abs(ctx.sim.com1 - self._get_freq(ctx, "TWR")) <= cfg.flightgear.freq_tolerance
-        if not tuned or not atc_state.identified:
-            return
-        finals = sorted((a for a in self.aircraft.values() if a.state == "ON_FINAL"), key=lambda a: a.aim_dist)
-        cs, rwy_said = ctx.phonetic_callsign, _spoken_runway(rwy_obj["id"])
+        cs, ident = ctx.phonetic_callsign, str(rwy_obj["id"])
+        rwy_said, wind = _spoken_runway(ident), wind_phrase(ctx.sim.wind_dir, ctx.sim.wind_kts)
 
-        if self._sequence is None:
-            leg = detect_circuit_leg(ctx, rwy_obj, atc_state.assigned.get("pattern_dir", "left"))
-            if leg != "DOWNWIND" or not finals or atc_state.landing_cleared:
+        if ctx.sim.on_ground:                                   # their departure slot has come
+            if runway_state.user_ready_at is None or runway_state.departure_block:
                 return
-            lead = finals[-1]
-            number = ORDINALS.get(len(finals) + 1, "two")
+            runway_state.user_ready_at = None
+            wants = "backtrack" if runway_state.user_needs_backtrack else runway_state.user_wants
+            if wants != "takeoff":
+                atc_state.runway_entry = True
+                action = "backtrack and line up" if wants == "backtrack" else "line up and wait"
+                text = f"{cs}, {action} Runway {rwy_said}, report ready for departure."
+            else:
+                atc_state.takeoff_cleared = True
+                side = atc_state.assigned.get("pattern_dir", "left")
+                pattern = (f", make {side} closed traffic, report {side} downwind"
+                           if atc_state.clearance_type == "VFR_CIRCUITS" else "")
+                text = f"{cs}, {wind}, Runway {rwy_said}, cleared for takeoff{pattern}."
+            atc_state.expect_readback = text
+            self._tell_user(ctx, text)
+            return
+
+        eta = self._eta
+        if eta is None or not atc_state.identified:
+            return
+        me = next((i for i, a in enumerate(self.tower.arrivals) if a.key == USER), 0)
+        ahead = self.tower.arrivals[:me]
+        hold = self.tower.landing_hold(USER)
+
+        if atc_state.landing_cleared:
+            if eta < 20.0 and self.tower.occupants and not self._told_go_around:
+                self._told_go_around, atc_state.landing_cleared = True, False
+                self._tell_user(ctx, f"{cs}, go around, traffic on the runway.")
+        elif runway_state.user_wants_landing and not hold and eta <= CLEAR_TO_LAND_AT and self._sequence is None:
+            atc_state.landing_cleared = True
+            text = f"{cs}, {wind}, Runway {rwy_said}, cleared to land."
+            atc_state.expect_readback = text
+            self._tell_user(ctx, text)
+            return
+
+        leg = detect_circuit_leg(ctx, rwy_obj, atc_state.assigned.get("pattern_dir", "left"))
+        if self._sequence is None and ahead and leg == "DOWNWIND" and not atc_state.landing_cleared:
+            lead = self.aircraft.get(ahead[-1].key)
+            if lead is None:
+                return
             traffic = f"{TYPE_SPOKEN[lead.perf.name]} on {max(1, round(lead.aim_dist / NM))} mile final"
+            number = ORDINALS.get(len(ahead) + 1, "two")
             self._sequence = lead.slot_id
             self._tell_user(ctx, f"{cs}, number {number}, traffic is a {traffic}, report traffic in sight. "
                                  "Extend downwind, I'll call your base.")
-            runway_state.sequence_note = (
-                f"Sequencing: the user is number {number} behind a {traffic}, extending downwind, and Tower "
-                "will call their base turn. If they report the traffic in sight, reply only that they are "
-                f"number {number}, follow that traffic, and you will call their base.")
-        elif self._sequence != "done":
-            lead = self.aircraft.get(self._sequence)
-            if lead and lead.state == "ON_FINAL" and lead.aim_dist > 1.5 * NM:
-                return
-            self._sequence, runway_state.sequence_note = "done", ""
-            place = "number two" if lead and lead.state in ("ON_FINAL", "LANDING_ROLL") else "number one"
-            self._tell_user(ctx, f"{cs}, turn base now, {place}, Runway {rwy_said}.")
-
-    def _runway_reason(self) -> str:
-        """Why AI traffic stops the user using the runway, or an empty string."""
-        owner = self.aircraft.get(self._runway_owner)
-        if owner:
-            doing = "landing traffic" if owner.state in ("ON_FINAL", "LANDING_ROLL") else "departing traffic"
-            return f"{doing}, {callsign_to_phonetic(owner.callsign)}"
-        for ac in self.aircraft.values():
-            if ac.state == "ON_FINAL" and ac.aim_dist < 4 * 1852.0:
-                return (f"traffic on {max(1, round(ac.aim_dist / 1852.0))} mile final, "
-                        f"{callsign_to_phonetic(ac.callsign)}")
-        return ""
-
-    def _try_lock_runway(self, ac, ctx, rwy: Runway) -> bool:
-        if self._runway_owner != ac.slot_id and self._user_has_runway(ac.frame, ctx, rwy):
-            return False
-        if self._runway_owner is None or self._runway_owner not in self.aircraft:
-            self._runway_owner = ac.slot_id
-        return self._runway_owner == ac.slot_id
-
-    def _release_runway(self, ac):
-        if self._runway_owner == ac.slot_id:
-            self._runway_owner = None
+            runway_state.sequence_note = f"number {number}, extending downwind"
+        elif self._sequence not in (None, "done") and not ahead \
+                and all(left < BASE_TO_RUNWAY for _, left in self.tower.occupants.values()):
+            self._sequence, runway_state.sequence_note = "done", ""     # said once per approach
+            self._tell_user(ctx, f"{cs}, turn base now, number one, Runway {rwy_said}.")
 
     async def _say(self, freq, ac, lines):
         """Transmit (is_atc, text) lines as one uninterrupted exchange."""
         controller = "Ground" if "Ground" in lines[0][1] else "Tower"
         await self.bus.exchange(freq, [
             (controller, "ATC", text, cfg.audio.voice) if is_atc else (ac.callsign, "AI_PILOT", text, ac.voice_id)
-            for is_atc, text in lines])
+            for is_atc, text in lines], about=ac.callsign)
 
     # ---------------- departures ----------------
     def _spawn_departure(self, ctx: AircraftContext):
@@ -389,17 +482,16 @@ class TrafficManager:
             return
         await self._say(twr, ac, [AIPhraseology.ready_for_departure(ac.callsign, ac.assigned_runway)])
 
-        def my_turn():
-            wake_clear = ac.perf.name == CLASSES["heavy"].name \
-                or time.monotonic() - self._last_heavy_departure >= HEAVY_WAKE_SEC
-            return (wake_clear and self._next_departure() == ac.slot_id and not self._arrival_close(rwy)
-                    and not self._arrival_pending and self._try_lock_runway(ac, ctx, rwy))
-        if not my_turn():
-            await self._say(twr, ac, AIPhraseology.hold_short(
-                ac.callsign, ac.assigned_runway, self._runway_reason() or "traffic"))
-            if not await self._wait(ac, my_turn):
-                return
+        def hold():
+            return self.tower.departure_hold(ac.slot_id)
+
+        if hold():
+            await self._say(twr, ac, AIPhraseology.hold_short(ac.callsign, ac.assigned_runway, hold()))
+        if not await self._wait(ac, lambda: not hold()):
+            return
         self._departure_queue.remove(ac.slot_id)
+        # claim the runway at once, so nobody else is granted it before the next tick
+        self.tower.occupants[ac.slot_id] = (callsign_to_phonetic(ac.callsign), LINEUP_TO_AIRBORNE)
         ac.state = "LINEUP"
         await self._say(twr, ac, AIPhraseology.line_up(ac.callsign, ac.assigned_runway, backtrack))
         if ac.slot_id not in self.aircraft:
@@ -409,22 +501,21 @@ class TrafficManager:
             ac.vmax = 30 * 0.514444        # don't block the runway longer than needed
         if not await self._wait(ac, lambda: ac.arrived):
             return
-        # look again: the player may have been let onto the runway or be on short final
-        if not await self._wait(ac, lambda: not self._user_has_runway(ac.frame, ctx, rwy)):
+        if not await self._wait(ac, lambda: self.tower.still_safe(ac.slot_id)):
             return
         await self._say(twr, ac, AIPhraseology.takeoff(
             ac.callsign, ac.assigned_runway, wind_phrase(ctx.sim.wind_dir, ctx.sim.wind_kts)))
         await asyncio.sleep(random.uniform(3.0, 7.0))
         if ac.slot_id not in self.aircraft:
             return
+        if not await self._wait(ac, lambda: self.tower.still_safe(ac.slot_id, 15.0)):
+            return
         ac.state = "TAKEOFF"
         ac.start_takeoff()
         if not await self._wait(ac, lambda: ac.agl_ft > 200.0):
             return
-        if ac.perf.name == CLASSES["heavy"].name:
-            self._last_heavy_departure = time.monotonic()
         ac.state = "DEPARTED"
-        self._release_runway(ac)
+        self.tower.departed(ac.perf.name == CLASSES["heavy"].name)
         self.ground.remove(ac.slot_id)
         self._reserved.pop(ac.slot_id, None)
         if await self._wait(ac, lambda: ac.travelled > cfg.traffic.despawn_dist_nm * 1852.0):
@@ -441,38 +532,20 @@ class TrafficManager:
             return "an aircraft or you are standing on its route"
         return "the push back area is not clear"
 
-    def _next_departure(self):
-        """Tower's order: whoever can go from where they are comes before anyone who must backtrack."""
-        self._departure_queue = [s for s in self._departure_queue if s in self.aircraft]
-        now = time.monotonic()
-        coming = any(a.state == "TAXI_OUT" and a.v > 0.5 and not a.backtrack and a.hold_s is not None
-                     and a.hold_s - a.s < 500.0 for a in self.aircraft.values())
-
-        def rank(sid):
-            a = self.aircraft[sid]
-            return (a.backtrack and now - a.queued_at < 420.0, a.queued_at)
-        ready = [s for s in self._departure_queue
-                 if not (rank(s)[0] and coming)]        # backtracker lets a nearby full-length one go first
-        return min(ready, key=rank) if ready else None
-
     # ---------------- arrivals ----------------
-    def _arrival_close(self, rwy: Runway) -> bool:
-        return any(a.state == "ON_FINAL" for a in self.aircraft.values())
-
     def _spawn_arrival(self, ctx: AircraftContext):
-        if self._waiting & set(self.aircraft):
-            return              # arrivals claim taxiways; let the departures that are stuck go first
-        if self._arrival_close(None):
-            return
-        self._arrival_pending = self._runway_owner in self.aircraft
-        if self._arrival_pending:
-            return              # next in line: departures wait, we appear once the runway is free
+        if any(a.state in ("PARKED", "PUSHBACK") and a.slot_id in self._reserved and a.turnoff == 0.0
+               for a in self.aircraft.values()):
+            return              # arrivals claim taxiways; let a departure at its stand get away first
         field = self._airfield(ctx)
         pick = self._pick_aircraft(ctx)
         if not field or not pick:
             return
         graph, frame, airfield, rwy, rwy_obj = field
         callsign, model, perf = pick
+        miles = perf.final_nm or cfg.traffic.final_approach_nm
+        if not self.tower.room_for_arrival(miles * NM / (perf.v_app * 0.514444)):
+            return                                      # no slot: try again later
         stands = list(graph.get("parking", []))
         random.shuffle(stands)
         choice = None
@@ -492,6 +565,7 @@ class TrafficManager:
                                 assigned_runway=str(rwy_obj["id"]), spot_name=stand.get("name") or "the apron")
         self._reserved[ac.slot_id] = stand["name"]
         self.ground.register(ac, path)
+        ac.turnoff, ac.exit_xy = turnoff, rwy.at(turnoff)
         ac.start_approach(rwy.at(rwy.displaced + perf.aim_m), rwy.hdg,
                           (perf.final_nm or cfg.traffic.final_approach_nm) * 1852.0)
         self._start(self._run_arrival(ac, ctx, rwy, path, turnoff))
@@ -501,26 +575,22 @@ class TrafficManager:
         await self._say(twr, ac, AIPhraseology.report_final(
             ac.callsign, ac.assigned_runway, ac.perf.final_nm or cfg.traffic.final_approach_nm))
 
-        if not await self._wait(ac, lambda: ac.aim_dist < (1.0 if ac.perf.name == "C172" else 2.0) * 1852.0):
+        reason, cleared = None, False
+        while ac.slot_id in self.aircraft and ac.mode != "ROLLOUT":
+            seconds = ac.aim_dist / max(ac.v, 30.0)
+            hold = self.tower.landing_hold(ac.slot_id)
+            if not cleared and seconds <= 60.0 and not hold:
+                cleared = True                          # not awaited: it keeps flying meanwhile
+                self._start(self._say(twr, ac, AIPhraseology.landing(
+                    ac.callsign, ac.assigned_runway, wind_phrase(ctx.sim.wind_dir, ctx.sim.wind_kts))))
+            if ac.agl_ft > 30.0 and (self.tower.must_go_around(ac.slot_id) or (not cleared and seconds < 12.0)):
+                reason = hold or "runway occupied"
+                break
+            await asyncio.sleep(0.2)
+        if ac.slot_id not in self.aircraft:
             return
-        reason = None
-        if not self._try_lock_runway(ac, ctx, rwy):
-            reason = "runway occupied"
-        else:
-            # not awaited: the aircraft keeps flying while this is being said
-            self._start(self._say(twr, ac, AIPhraseology.landing(
-                ac.callsign, ac.assigned_runway, wind_phrase(ctx.sim.wind_dir, ctx.sim.wind_kts))))
-
-            def incursion():
-                return ac.agl_ft > 30.0 and self._user_on_runway(ac.frame, ctx, rwy)
-            if not await self._wait(ac, lambda: ac.mode == "ROLLOUT" or incursion()):
-                return
-            if ac.mode != "ROLLOUT":
-                reason = "traffic on the runway"
-
         if reason:
             ac.state = "DEPARTED"
-            self._release_runway(ac)
             self.ground.remove(ac.slot_id)
             self._reserved.pop(ac.slot_id, None)
             ac.go_around()
@@ -539,7 +609,6 @@ class TrafficManager:
             return ac.arrived or abs(rwy.along_cross((ac.x, ac.y))[1]) > 75.0
         if not await self._wait(ac, vacated):
             return
-        self._release_runway(ac)
         ac.state = "TAXI_IN"
         await self._say(gnd, ac, AIPhraseology.runway_vacated(ac.callsign, ac.assigned_runway, ac.spot_name))
         if not await self._wait(ac, lambda: ac.arrived):
@@ -559,20 +628,20 @@ class TrafficManager:
                        for q in (path.point(s) for s in range(0, int(end), 10)))
 
     def _move_ground_traffic(self, ctx: AircraftContext):
-        if self._arrival_pending and self._runway_owner not in self.aircraft \
-                and len(self.aircraft) < cfg.traffic.max_aircraft:
-            self._arrival_pending = False
-            self._spawn_arrival(ctx)
-        runway_state.traffic_reason = self._runway_reason()
         rwy_obj = runway_state.active(ctx)
+        self.ground.user_xy = None
         if "lat" in rwy_obj:
-            user_frame = Frame(rwy_obj["lat"], rwy_obj["lon"])
-            self._track_user(user_frame, ctx, Runway(user_frame, rwy_obj))
-            self._sequence_user(ctx, rwy_obj)
+            frame = Frame(rwy_obj["lat"], rwy_obj["lon"])
+            rwy = Runway(frame, rwy_obj)
+            if ctx.sim.on_ground:
+                self.ground.user_xy = self._xy(frame, ctx)
+            perf = classify(ctx.sim.aircraft_type)
+            self.ground.user_size = CLASSES[perf or "light"].size
+            self._track_user(frame, ctx, rwy)
+            self._run_tower(ctx, frame, rwy)
+            self._call_user(ctx, rwy_obj)
         if not self.aircraft:
             return
-        frame = next(iter(self.aircraft.values())).frame
-        self.ground.user_xy = frame.xy(ctx.sim.lat, ctx.sim.lon)
         self.ground.update(self.aircraft)
         now = time.monotonic()
         for ac in list(self.aircraft.values()):
@@ -609,7 +678,6 @@ class TrafficManager:
     def despawn(self, slot_id: int):
         ac = self.aircraft.pop(slot_id, None)
         if ac:
-            self._release_runway(ac)
             send_fg_atc_text(ai_cmd=f"DEL:{slot_id}")
         if slot_id in self._departure_queue:
             self._departure_queue.remove(slot_id)

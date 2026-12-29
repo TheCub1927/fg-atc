@@ -48,9 +48,9 @@ def fix_callsign(speech: str, callsign: str) -> str:
     return speech
 
 
-_CLEARANCE = re.compile(r"squawk|hold short|holding point|cleared|backtrack|cross|maintain|line up|contact|approved|taxi to", re.I)
+_CLEARANCE = re.compile(r"squawk|hold short|hold position|holding point|cleared|backtrack|cross|maintain|line up|contact|approved|taxi to", re.I)
 _ASKING = re.compile(r"\b(request\w*|ready|say again|unable|negative|confirm|inbound|in sight|mayday|pan pan)\b|\?", re.I)
-_ECHO = re.compile(r"squawk|holding|hold short|back.?track|cross|cleared|maintain|line|contact|runway|circuit|taxi|wilco|roger", re.I)
+_ECHO = re.compile(r"squawk|holding|hold short|hold position|back.?track|cross|cleared|maintain|line|contact|runway|circuit|taxi|wilco|roger", re.I)
 
 
 def is_readback(transcript: str, last_clearance: str) -> bool:

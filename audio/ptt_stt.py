@@ -14,6 +14,7 @@ from airports.database import get_nearby_airport_names
 from flightgear.models import AircraftContext
 from audio.radio_bus import FrequencyBus
 from config import cfg
+from atc_engine.rules import classify
 
 _client: Groq | None = None
 
@@ -77,7 +78,7 @@ AVIATION_FIXES = [
 ]
 
 SPOKEN_DIGITS = {
-    "zero": "0", "oh": "0",
+    "zero": "0",
     "one": "1", "won": "1",
     "two": "2", "to": "2", "too": "2", "atu": "2",
     "three": "3", "tree": "3",
@@ -116,7 +117,7 @@ def _normalize_phonetic_tokens(text: str) -> str:
         "for": "four", "fower": "four", "4": "four", "fire": "four",
         "fife": "five", "5": "five",
         "ate": "eight", "8": "eight",
-        "oh": "zero", "0": "zero",
+        "0": "zero",
         "x-ray": "xray", "x ray": "xray",
     }
     words: list[str] = re.findall(r"[a-z0-9-]+", text.lower())
@@ -175,7 +176,7 @@ def _llm_fix_atc_phraseology(text: str, ctx_hint: AircraftContext, nearby_airpor
         "(e.g., 'squawk to 0 4 5' -> 'squawk 2045', 'squawk 45-7' -> 'squawk 4527', 'runway to tree' -> 'runway 23').\n"
         "2. Transponder squawk codes are 4 digits using ONLY octal digits 0-7.\n"
         "3. Normalize any mangled attempt at the Aircraft Callsign to match the exact provided Callsign.\n"
-        "4. Preserve the pilot's exact intent. Output ONLY the corrected transcript text with no quotes or filler."
+        "4. Preserve the pilot's exact intent. Output ONLY the corrected transcript text with no quotes or filler.\n"
     )
 
     user_prompt = (
@@ -213,6 +214,8 @@ def _clean_aviation_transcript(text: str, ctx_hint: AircraftContext, nearby_airp
         cleaned = re.sub(pattern, replacement, cleaned, flags=re.IGNORECASE)
     cleaned = _match_any_callsign(cleaned, ctx_hint.phonetic_callsign)
     cleaned = _normalize_squawk_digits(cleaned)
+    if classify(cleaned):
+        return cleaned
     return _llm_fix_atc_phraseology(cleaned, ctx_hint, nearby_airports)
 
 
@@ -270,8 +273,8 @@ def record_and_transcribe(ctx_hint: AircraftContext, radio_bus: FrequencyBus) ->
     # Prime Whisper with digit-by-digit examples so it outputs "2" instead of "to" or "-"
     whisper_prompt = (
         f"ATC radio: {ctx_hint.phonetic_callsign}, {ctx_hint.airport_name}, {nearby_str}. "
-        f"Runway 23, runway 02, squawk 2045, squawk 4527, altitude 5200, heading 270, QNH 1013. "
-        f"Holding short, ready for departure, request taxi, ATIS, wilco, roger."
+        f"runway {', runway '.join(str(r['id']) for r in ctx_hint.runways)}, squawk 2045, squawk 4527, "
+        f"altitude 5200, heading 270, QNH 1013. "
     )
 
     client = _get_client()

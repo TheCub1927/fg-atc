@@ -75,7 +75,7 @@ async def _decode(args: list[str], data: bytes | None = None) -> np.ndarray:
     return np.frombuffer(out, dtype=np.int16)
 
 
-async def _render(text: str, voice: str) -> np.ndarray:
+async def _render(text: str, voice: str) -> np.ndarray | None:
     for attempt in range(3):              # the voice service drops connections now and then
         try:
             mp3 = bytearray()
