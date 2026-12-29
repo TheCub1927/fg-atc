@@ -21,6 +21,7 @@
 			<chunk><name>aircraft</name><type>string</type><format>%s</format><node>/sim/aircraft</node></chunk>
 			<chunk><name>dest</name><type>string</type><format>%s</format><node>/autopilot/route-manager/destination/airport</node></chunk>
 			<chunk><name>cruise_alt</name><type>float</type><format>%.0f</format><node>/autopilot/route-manager/cruise/altitude-ft</node></chunk>
+			<chunk><name>metar</name><type>string</type><format>%s</format><node>/environment/metar/data</node></chunk>
 		</output>
 
 		<!-- INBOUND: Python -> FlightGear Add-on Status (UDP Port 5502) -->

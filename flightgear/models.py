@@ -19,6 +19,7 @@ class SimTelemetry:
     aircraft_type: str = "Cessna 172"
     destination: str = ""
     cruise_alt: int = 6000
+    metar: str = ""
 
 @dataclass
 class AircraftContext:

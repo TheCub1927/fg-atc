@@ -78,6 +78,8 @@ def get_receiver() -> FGTelemetryReceiver:
 _out_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 _was_connected = True
 _hb_counter = 0
+_metar_debug_logged = False
+_surface_wind: tuple[int, int] | None = None
 
 
 def send_fg_atc_text(text: str = "", test_ptt: bool = False, ai_cmd: str = "") -> None:
@@ -103,6 +105,23 @@ def get_sim_telemetry() -> SimTelemetry:
         print("[FG INFO] Connected to FlightGear UDP stream.")
         _was_connected = True
 
+    # Debug: log once if metar field is empty despite connected stream
+    global _metar_debug_logged
+    metar_val = p[16].strip() if len(p) > 16 else ""
+    if not metar_val and not _metar_debug_logged:
+        _metar_debug_logged = True
+        print(
+            f"[FG DEBUG] Packet has {len(p)} fields but metar (index 16) is empty. "
+            f"Ensure Protocol/ai-atc.xml is loaded and /environment/metar/data is populated in FlightGear."
+        )
+
+    # The controller, ATIS and runway choice all quote the surface wind. The sim reports the wind
+    # where the aircraft is, so keep the last low-level reading while the user is up high.
+    global _surface_wind
+    low = p[6] == "1" or float(p[2]) - float(p[3]) < 1500.0
+    if low or _surface_wind is None:
+        _surface_wind = (int(float(p[7])), int(float(p[8])))
+
     return SimTelemetry(
         fg_connected=True,
         lat=float(p[0]),
@@ -112,12 +131,13 @@ def get_sim_telemetry() -> SimTelemetry:
         heading=float(p[4]),
         groundspeed=float(p[5]),
         on_ground=(p[6] == "1"),
-        wind_dir=int(float(p[7])),
-        wind_kts=int(float(p[8])),
+        wind_dir=_surface_wind[0],
+        wind_kts=_surface_wind[1],
         com1=round(float(p[9]), 3),
         radio_powered=(p[10] == "1"),
         raw_callsign=p[12].strip() or cfg.pilot.callsign,
         aircraft_type=p[13].strip() or cfg.pilot.aircraft,
         destination=p[14].strip(),
         cruise_alt=int(float(p[15])) if p[15] else 6000,
+        metar=metar_val,
     )
