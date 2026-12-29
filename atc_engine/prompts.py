@@ -65,11 +65,11 @@ def _extract_crossing_runway(taxiways: list[str], active_rwy: str) -> str:
         if upper.startswith("HOLD SHORT RWY "):
             rest = upper.replace("HOLD SHORT RWY ", "", 1)
             rwy_part = rest.split(" AT ")[0].strip()
-            if rwy_part and rwy_part != active_upper:
+            if rwy_part and active_upper not in rwy_part.split("/"):
                 return rwy_part
         elif upper.startswith("CROSS RWY "):
             rwy_part = upper.replace("CROSS RWY ", "", 1).strip()
-            if rwy_part and rwy_part != active_upper:
+            if rwy_part and active_upper not in rwy_part.split("/"):
                 return rwy_part
     return ""
 
@@ -160,12 +160,6 @@ Reply ONLY with raw JSON: {{"intent": "INFO_OR_CHANGE", "assigned_squawk": false
 
     # Determine concrete crossing runway (from route or pilot's message) so there are zero placeholders
     crossing_rwy = _extract_crossing_runway(taxi_out + taxi_in, active_rwy)
-    if not crossing_rwy:
-        for r in ctx.runways:
-            rid = str(r.get("id", "")).upper()
-            if rid and rid != active_rwy.upper():
-                crossing_rwy = rid
-                break
     spoken_cross_rwy = _spoken_runway(crossing_rwy) if crossing_rwy else "the crossing runway"
 
     # 1. Takeoff section
@@ -199,6 +193,9 @@ Reply ONLY with raw JSON: {{"intent": "INFO_OR_CHANGE", "assigned_squawk": false
         crossing_section = f"""2B. RUNWAY_CROSSING (Pilot says "holding short of Runway..." or "request to cross Runway..."):
    - You are TOWER — clear the crossing and let them continue to Runway {spoken_active_rwy}:
    - Reply ONLY: "{ctx.phonetic_callsign}, cross Runway {spoken_cross_rwy}, continue taxi to Runway {spoken_active_rwy}." """
+
+    if not crossing_rwy:       # never invent a crossing: the other "runway" may be this one's far end
+        crossing_section = """2B. RUNWAY_CROSSING: this route crosses no runway. NEVER tell the pilot to cross one."""
 
     if not ctx.is_towered:
         return f"""You are Unicom at {apt_name} ({ctx.airport_icao}), an UNCONTROLLED airfield.

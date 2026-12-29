@@ -16,13 +16,23 @@ def clean_taxiway(name) -> str | None:
     return short if re.fullmatch(r"[A-Z]{1,2}\d{0,2}", short) else None
 
 
-def clean_route(steps: list[str], limit: int = 6) -> list[str]:
-    out = []
+def clean_route(steps: list[str], destination: str = "", limit: int = 6) -> list[str]:
+    """Route steps ready for _format_route_phrase, which does the phonetic spelling (only once!)."""
+    out, names = [], 0
     for step in steps:
-        keep = step if re.match(r"(HOLD|CROSS|BACKTRACK|RUNWAY|RWY)\b", step.upper()) else clean_taxiway(step)
+        upper = str(step).upper()
+        if destination and upper.startswith(f"HOLD SHORT RWY {destination.upper()}"):
+            upper = upper.partition(" AT ")[2]        # that's the holding point we are taxiing to
+        if re.match(r"(HOLD SHORT|CROSS|TAXI) RWY ", upper):
+            keep = upper
+        else:
+            keep = clean_taxiway(upper)
+            names += bool(keep)
+            if names > limit:
+                continue
         if keep and (not out or out[-1] != keep):
             out.append(keep)
-    return out[:limit]
+    return out
 
 
 def fix_callsign(speech: str, callsign: str) -> str:
@@ -38,9 +48,9 @@ def fix_callsign(speech: str, callsign: str) -> str:
     return speech
 
 
-_CLEARANCE = re.compile(r"squawk|hold short|holding point|cleared|maintain|line up|contact|approved|taxi to", re.I)
+_CLEARANCE = re.compile(r"squawk|hold short|holding point|cleared|backtrack|cross|maintain|line up|contact|approved|taxi to", re.I)
 _ASKING = re.compile(r"\b(request\w*|ready|say again|unable|negative|confirm|inbound|in sight|mayday|pan pan)\b|\?", re.I)
-_ECHO = re.compile(r"squawk|holding|hold short|cleared|maintain|line|contact|runway|circuit|taxi|wilco|roger", re.I)
+_ECHO = re.compile(r"squawk|holding|hold short|back.?track|cross|cleared|maintain|line|contact|runway|circuit|taxi|wilco|roger", re.I)
 
 
 def is_readback(transcript: str, last_clearance: str) -> bool:
