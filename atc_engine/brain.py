@@ -4,12 +4,11 @@ import re
 from types import SimpleNamespace
 from groq import Groq
 from groq.types.chat import ChatCompletionMessageParam
-from airports.runway_picker import format_taxiway_phonetic
 from atc_engine.discipline import clean_route, fix_callsign, is_readback, needs_readback
 from atc_engine.runway import runway_state
 from atc_engine.pattern_tracker import _angle_diff, detect_circuit_leg
 from atc_engine.atis import atis_broadcaster
-from atc_engine.prompts import prompt_air, prompt_ground, _spoken_runway
+from atc_engine.prompts import prompt_air, prompt_ground, _spoken_freq, _spoken_runway
 from airports.taxi_router import find_shortest_taxi_route, find_taxi_to_apron
 from atc_engine.state import ATCState, generate_squawk
 from flightgear.models import AircraftContext
@@ -119,6 +118,18 @@ def _infer_pattern_dir(ctx: AircraftContext, rwy_obj: dict) -> str:
     return "left"
 
 
+def _runway_entry_reply(ctx: AircraftContext, backtrack: bool) -> str:
+    cs, rwy = ctx.phonetic_callsign, _spoken_runway(state.assigned["runway"])
+    tower = ctx.facilities.get("TWR")
+    if ctx.tuned_role == "GND" and tower:
+        return f"{cs}, hold short of Runway {rwy}, contact Tower on {_spoken_freq(tower)}."
+    if runway_state.traffic_reason:
+        return f"{cs}, hold short of Runway {rwy}, {runway_state.traffic_reason}."
+    state.runway_entry = True              # the traffic system now keeps AI off the runway
+    action = "backtrack and line up" if backtrack else "line up and wait"
+    return f"{cs}, {action} Runway {rwy}, report ready for departure."
+
+
 def process_transmission(transcript: str, ctx: AircraftContext) -> str:
     # 1. Track which airport and controller position we are talking to
     if state.current_airport is None:
@@ -165,6 +176,15 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
         state.assigned["runway_obj"] = rwy_obj
         state.assigned["pattern_dir"] = _infer_pattern_dir(ctx, rwy_obj)
 
+    # Getting onto the runway is decided here, from what the traffic system knows, not by the model
+    wants = re.search(r"back\s*-?\s*track|line\s*-?\s*up", transcript, re.I)
+    if wants and ctx.sim.on_ground and ctx.is_towered and state.assigned["runway"]:
+        speech = _runway_entry_reply(ctx, backtrack="track" in wants.group().lower())
+        state.identified = True
+        state.expect_readback = speech
+        state.log_exchange(transcript, speech)
+        return speech
+
     pending_squawk = state.assigned["squawk"] or generate_squawk()
     spoken_squawk = " ".join(list(pending_squawk))
     rwy_obj = state.assigned["runway_obj"]
@@ -172,21 +192,21 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
     # 4. Pick ONE of only TWO prompts based on physical reality (Ground vs. Air)
     if ctx.sim.on_ground:
         taxi_out_raw = find_shortest_taxi_route(ctx.airport_icao, ctx.sim.lat, ctx.sim.lon, rwy_obj)
-        taxi_out_spoken = [format_taxiway_phonetic(step) for step in clean_route(taxi_out_raw)]
+        taxi_out = clean_route(taxi_out_raw, str(rwy_obj["id"]))
 
         taxi_in_raw = find_taxi_to_apron(
             ctx.airport_icao, ctx.sim.lat, ctx.sim.lon,
             pilot_request=transcript, active_rwy_id=str(rwy_obj["id"])
         )
-        taxi_in_spoken = [format_taxiway_phonetic(step) for step in clean_route(taxi_in_raw)]
+        taxi_in = clean_route(taxi_in_raw)
 
         system_prompt = prompt_ground(
             ctx=ctx,
             state=state,
             pending_squawk=pending_squawk,
             spoken_squawk=spoken_squawk,
-            taxi_out=taxi_out_spoken,
-            taxi_in=taxi_in_spoken,
+            taxi_out=taxi_out,
+            taxi_in=taxi_in,
             atis_letter=atis_broadcaster.get_current_letter(),
         )
     else:
@@ -245,13 +265,17 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
 
     takeoff_given = bool(re.search(r"cleared (for )?take.?off", speech, re.I))
     landing_given = bool(re.search(r"cleared (to land|(for )?(the )?(touch|low|option))", speech, re.I))
-    if runway_state.traffic_reason and (takeoff_given or landing_given):
+    entry_given = ctx.sim.on_ground and "taxi to holding point" not in speech.lower() and bool(
+        re.search(r"line up|back.?track|cross runway", speech, re.I))
+    if runway_state.traffic_reason and (takeoff_given or landing_given or entry_given):
         rwy_said = _spoken_runway(state.assigned["runway"])
         action = (f"hold short of Runway {rwy_said}" if ctx.sim.on_ground
                   else f"continue approach Runway {rwy_said}")
         speech = f"{ctx.phonetic_callsign}, {action}, {runway_state.traffic_reason}."
         ai_data.update(intent="INFO_OR_CHANGE", landing_cleared=False, atc_speech=speech)
-        intent, takeoff_given = "INFO_OR_CHANGE", False
+        intent, takeoff_given, entry_given = "INFO_OR_CHANGE", False, False
+    if entry_given:
+        state.runway_entry = True
 
     if ai_data.get("assigned_squawk"):
         state.assigned["squawk"] = pending_squawk
@@ -295,9 +319,9 @@ def process_transmission(transcript: str, ctx: AircraftContext) -> str:
                 # Recalculate taxi route for the NEW runway immediately
                 if ctx.sim.on_ground:
                     new_taxi_raw = find_shortest_taxi_route(ctx.airport_icao, ctx.sim.lat, ctx.sim.lon, r)
-                    new_taxi_spoken = [format_taxiway_phonetic(step) for step in clean_route(new_taxi_raw)]
+                    new_taxi = clean_route(new_taxi_raw, str(r["id"]))
                     from atc_engine.prompts import _format_route_phrase
-                    via_new = _format_route_phrase(new_taxi_spoken) or " via available taxiways"
+                    via_new = _format_route_phrase(new_taxi) or " via available taxiways"
                     
                     wind_str = "wind calm" if ctx.sim.wind_kts < 3 else f"wind {ctx.sim.wind_dir:03d} degrees at {ctx.sim.wind_kts} knots"
                     sqk_phrase = ""
