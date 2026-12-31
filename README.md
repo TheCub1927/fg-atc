@@ -28,7 +28,7 @@ Real-time voice AI Air Traffic Control, dynamic ATIS, and live AI traffic for **
 1. **Clone this repository:**
    ```bash
    git clone https://github.com/TheCub1927/fg-atc.git
-   cd fg-ai-atc
+   cd fg-atc
    ```
 
 2. **Install Python dependencies:**

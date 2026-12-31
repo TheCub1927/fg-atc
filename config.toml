@@ -17,12 +17,12 @@ scenery_paths = [
 
 [audio]
 ptt_key = "ctrl_r"
-sample_rate = 16000
+sample_rate = 48000
 voice = "en-US-ChristopherNeural"
 rate = "+10%"
 min_rms = 0.004
 min_duration = 0.4
-#input_device = "Headset"
+input_device = "Easy Effects Source"
 atis_pause = 3.5
 
 [models]
@@ -45,7 +45,7 @@ overpass_mirrors = [
 
 [traffic]
 enabled = true
-max_aircraft = 4
+max_aircraft = 3
 spawn_interval_sec = 75.0
 min_spawn_clearance_m = 65.0
 arrival_probability = 0.5
@@ -66,90 +66,62 @@ waypoint_capture_nm = 0.012
 speech_words_per_sec = 2.6
 min_join_remaining_sec = 0.6
 mic_release_pause_sec = 0.4
-callsigns = [
-    "UGD402",
-    "5X-ABC",
-    "ETH815",
-    "KQA410",
-    "5X-FLY",
-    "RWD204",
-    "5X-5KY",
+exclude_models = [
+    "balloon",
+    "generic",
+    "pushback",
+    "ufo",
+	"SpaceShuttle",
+	"SR-71",
 ]
-ai_voices = [
-        "en-GB-RyanNeural",
-        "en-US-JennyNeural",
-        "en-AU-WilliamNeural",
-        "en-CA-LiamNeural",
-        "en-IE-ConnorNeural",
-]
-ai_models = [
-	"AI/Aircraft/BAE146-300/BAE146-300-AviaTraffic.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-StarPeru.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-Brussels.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-Swiss.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-BraathensRegional.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-AstraAirlines.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-AtlanticAirways.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-Malmo.xml",
-	"AI/Aircraft/BAE146-300/BAE146-300-AsianExpress.xml",
-	"AI/Aircraft/A310/A310-RoyalJordanian.xml",
-	"AI/Aircraft/A310/A310-Siberian.xml",
-	"AI/Aircraft/A310/A310-Tarom.xml",
-	"AI/Aircraft/A310/A310-AirTransat.xml",
-	"AI/Aircraft/A310/A310-default.xml",
-	"AI/Aircraft/Fokker-70/fokker70.xml",
-	"AI/Aircraft/Fokker-70/fokker70-Malev.xml",
-	"AI/Aircraft/Fokker-70/fokker70-KLM.xml",
-	"AI/Aircraft/738/738-main-nowinglets.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-AirFrance.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-Luxair.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-USAirways.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-Finnair.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-Alitalia.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-American.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-UnitedAirlines.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-UnitedAirlines-new.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-SwissAir.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-LOT.xml",
-	"AI/Aircraft/Embraer-Legacy/Embraer-Legacy-BritishAirways.xml",
-	"AI/Aircraft/balloon/appleoon.xml",
-	"AI/Aircraft/balloon/miss-velma.xml",
-	"AI/Aircraft/balloon/balloon2.xml",
-	"AI/Aircraft/balloon/balloon4.xml",
-	"AI/Aircraft/balloon/tuxalloon.xml",
-	"AI/Aircraft/balloon/balloon3.xml",
-	"AI/Aircraft/balloon/flightgear.xml",
-	"AI/Aircraft/balloon/balloon5.xml",
-	"AI/Aircraft/777/777-fallback.xml",
-	"AI/Aircraft/Bae146-200/Bae146-200-AirFrance.xml",
-	"AI/Aircraft/Bae146-200/Bae146-200-Lufthansa.xml",
-	"AI/Aircraft/735/735-main-winglets.xml",
-	"AI/Aircraft/757/757-200-AirAstana.xml",
-	"AI/Aircraft/757/757-300-ArkiaIsraeliAirlines.xml",
-	"AI/Aircraft/757/757-300-default.xml",
-	"AI/Aircraft/757/757-200-DHL.xml",
-	"AI/Aircraft/757/757-200-ATI.xml",
-	"AI/Aircraft/757/757-200-TACV.xml",
-	"AI/Aircraft/757/757-300-Condor.xml",
-	"AI/Aircraft/757/757-200-UPS.xml",
-	"AI/Aircraft/757/757-200-AirChina.xml",
-	"AI/Aircraft/757/757-200-Delta.xml",
-	"AI/Aircraft/757/757-300-Delta.xml",
-	"AI/Aircraft/757/757-200-Turkmenistan.xml",
-	"AI/Aircraft/757/757-200-USAirways.xml",
-	"AI/Aircraft/757/757-300-ThomasCook.xml",
-	"AI/Aircraft/757/757-200-Azerbaijan.xml",
-	"AI/Aircraft/757/757-200-Jet2.xml",
-	"AI/Aircraft/757/757-200-IcelandAir.xml",
-	"AI/Aircraft/757/757-300-UnitedAirlines.xml",
-	"AI/Aircraft/757/757-300-IcelandAir.xml",
-	"AI/Aircraft/757/757-200-ThomasCook.xml",
-	"AI/Aircraft/757/757-200-FedEx.xml",
-	"AI/Aircraft/757/757-200-UzbekistanAirways.xml",
-	"AI/Aircraft/757/757-200-default.xml",
-	"AI/Aircraft/757/757-200-IcelandAir-cargo.xml",
-	"AI/Aircraft/757/757-200-UnitedAirlines.xml",
-	"AI/Aircraft/757/757-200-American.xml",
+ai_models = []
+
+[voices]
+pool = [
+    "en-AU-NatashaNeural",
+    "en-AU-WilliamMultilingualNeural",
+    "en-CA-ClaraNeural",
+    "en-CA-LiamNeural",
+    "en-GB-HollieNeural",
+    "en-GB-OliverNeural",
+    "en-HK-SamNeural",
+    "en-HK-YanNeural",
+    "en-IE-ConnorNeural",
+    "en-IE-EmilyNeural",
+    "en-IN-NeerjaExpressiveNeural",
+    "en-IN-NeerjaNeural",
+    "en-IN-PrabhatNeural",
+    "en-KE-AsiliaNeural",
+    "en-KE-ChilembaNeural",
+    "en-NG-AbeoNeural",
+    "en-NG-EzinneNeural",
+    "en-NZ-MitchellNeural",
+    "en-NZ-MollyNeural",
+    "en-PH-JamesNeural",
+    "en-PH-RosaNeural",
+    "en-SG-LunaNeural",
+    "en-SG-WayneNeural",
+    "en-TZ-ElimuNeural",
+    "en-TZ-ImaniNeural",
+    "en-US-AnaNeural",
+    "en-US-AndrewMultilingualNeural",
+    "en-US-AndrewNeural",
+    "en-US-AriaNeural",
+    "en-US-AvaMultilingualNeural",
+    "en-US-AvaNeural",
+    "en-US-BrianMultilingualNeural",
+    "en-US-BrianNeural",
+    "en-US-ChristopherNeural",
+    "en-US-EmmaMultilingualNeural",
+    "en-US-EmmaNeural",
+    "en-US-EricNeural",
+    "en-US-GuyNeural",
+    "en-US-JennyNeural",
+    "en-US-MichelleNeural",
+    "en-US-RogerNeural",
+    "en-US-SteffanNeural",
+    "en-ZA-LeahNeural",
+    "en-ZA-LukeNeural",
 ]
 
 [debug]
