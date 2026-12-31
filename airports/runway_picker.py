@@ -1,11 +1,9 @@
 import json
 import math
 import os
-import requests
 import re
 
-CACHE_FILE = os.path.join(os.path.dirname(__file__), "taxiway_cache.json")
-OVERPASS_URL = "https://ovp.dresel.systems/api-af/interpreter"
+import requests
 
 PHONETIC_MAP = {
     "A": "Alpha", "B": "Bravo", "C": "Charlie", "D": "Delta", "E": "Echo",
@@ -16,81 +14,6 @@ PHONETIC_MAP = {
     "Z": "Zulu", "0": "Zero", "1": "One", "2": "Two", "3": "Three",
     "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Niner",
 }
-
-
-def _load_cache() -> dict:
-    if os.path.isfile(CACHE_FILE):
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
-
-
-def _save_cache(cache: dict):
-    try:
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(cache, f, indent=2)
-    except Exception:
-        pass
-
-
-def get_airport_taxiways(icao: str, lat: float, lon: float) -> list[str]:
-    """Queries OpenStreetMap once for real taxiway designators (e.g. ['A', 'B']) and caches locally."""
-    icao = (icao or "").upper()
-    if not icao or icao == "UNKNOWN" or (lat == 0.0 and lon == 0.0):
-        return []
-
-    cache = _load_cache()
-    if icao in cache:
-        return cache[icao]
-
-    taxiways = []
-    query = f"""
-    [out:json][timeout:4];
-    way(around:2500,{lat},{lon})["aeroway"="taxiway"]["ref"];
-    out tags;
-    """
-    try:
-        r = requests.post(OVERPASS_URL, data={"data": query}, timeout=4.5)
-        if r.status_code == 200:
-            refs = set()
-            for el in r.json().get("elements", []):
-                ref = el.get("tags", {}).get("ref", "").strip().upper()
-                if ref and len(ref) <= 3:
-                    refs.add(ref)
-            taxiways = sorted(refs)
-    except Exception:
-        pass
-
-    cache[icao] = taxiways
-    _save_cache(cache)
-    return taxiways
-
-
-def _speak_tokens(text: str) -> str:
-    return " ".join(PHONETIC_MAP.get(ch, ch) for ch in text if ch.isalnum())
-
-
-def format_taxiway_phonetic(raw: str) -> str:
-    raw = raw.strip().upper()
-
-    if raw.startswith("TAXI RWY "):
-        rwy_num = raw.replace("TAXI RWY ", "").replace("/", " ")
-        return f"via Runway {_speak_tokens(rwy_num)}"
-
-    if raw.startswith("CROSS RWY "):
-        rwy_num = raw.replace("CROSS RWY ", "").replace("/", " ")
-        return f"cross Runway {_speak_tokens(rwy_num)}"
-
-    if raw.startswith("RWY "):
-        rwy_num = raw.replace("RWY ", "").replace("/", " ")
-        return f"Runway {_speak_tokens(rwy_num)}"
-
-    cleaned = re.sub(r"\(.*?\)", "", raw).strip()
-    return _speak_tokens(cleaned)
-
 
 def _runway_length_ft(rwy: dict) -> float:
     """Computes runway length in feet from metadata or threshold coordinates if available."""

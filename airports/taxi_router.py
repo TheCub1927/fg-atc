@@ -7,6 +7,7 @@ import time
 import requests
 from airports.groundnet_loader import find_fg_groundnet, load_groundnet_graph
 from config import cfg
+from typing import Any
 
 GRAPH_CACHE_FILE = os.path.join(cfg.cache_dir, "taxi_graph_cache.json")
 CUSTOM_GEOJSON_DIR = os.path.join(cfg.cache_dir, "airports")
@@ -14,6 +15,14 @@ CUSTOM_GEOJSON_DIR = os.path.join(cfg.cache_dir, "airports")
 OVERPASS_MIRRORS = cfg.network.overpass_mirrors
 _FAILED_ICAO_TIMESTAMPS: dict[str, float] = {}
 RETRY_COOLDOWN_SEC = 300.0
+
+# Taxi-to-apron (arrival) routing guards. This is never a pushback, so the first taxiway
+# entered must be generally ahead of the aircraft: a leg that requires a U-turn / 360 is
+# skipped. Occupied taxiways are avoided when an unoccupied alternative exists.
+MAX_INITIAL_TURN = 135.0      # first leg may not be more than this far behind the heading
+OCCUPIED_PENALTY = 100.0      # occupied taxiway edges are this much costlier
+OCCUPIED_SNAP_M = 40.0        # within this distance of a taxiway segment counts as occupied
+CHANGE_PENALTY_M = 60.0       # each change of taxiway costs this much, so no zig-zags to save a few metres
 
 
 def _haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -60,6 +69,19 @@ def _project_point_to_segment(
     return t, _haversine_m(plat, plon, proj_lat, proj_lon)
 
 
+def _bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compass bearing from (lat1, lon1) to (lat2, lon2), degrees clockwise from north."""
+    cos_lat = math.cos(math.radians((lat1 + lat2) * 0.5))
+    ax, ay = lon1 * cos_lat, lat1
+    bx, by = lon2 * cos_lat, lat2
+    return math.degrees(math.atan2(bx - ax, by - ay)) % 360.0
+
+
+def _turn_angle(h1: float, h2: float) -> float:
+    """Signed smallest angle from heading h1 to h2, in (-180, 180]."""
+    return (h2 - h1 + 540.0) % 360.0 - 180.0
+
+
 def _segment_intersection(
     a1_lat: float, a1_lon: float, a2_lat: float, a2_lon: float,
     b1_lat: float, b1_lon: float, b2_lat: float, b2_lon: float,
@@ -91,7 +113,7 @@ def _load_geojson_graph(filepath: str, junction_tolerance_m: float = 25.0) -> di
     with open(filepath, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    graph = {"nodes": {}, "edges": [], "aprons": [], "parking": [], "holding_points": []}
+    graph: dict[str, Any] = {"nodes": {}, "edges": [], "aprons": [], "parking": [], "holding_points": []}
     raw_lines = []
     pending_points = []
     candidate_junctions = []
@@ -226,9 +248,9 @@ def get_taxi_graph(icao: str, lat: float, lon: float) -> dict:
             print(f"[Taxi Graph Error]: Failed loading {geojson_path}: {e}")
 
     # 2. FlightGear's own groundnet
-    graph = get_sim_graph(icao)
-    if graph:
-        return graph
+    sim_graph = get_sim_graph(icao)
+    if sim_graph:
+        return sim_graph
 
     # 3. Check cached Overpass OSM graph
     cache = {}
@@ -349,6 +371,8 @@ def _run_dijkstra(
     goal_lon: float,
     active_rwy_id: str = "",
     is_departure: bool = True,
+    ac_heading: float | None = None,
+    occupied: set[str] | None = None,
 ) -> list[str]:
     nodes = graph.get("nodes", {})
     edges = graph.get("edges", [])
@@ -357,7 +381,7 @@ def _run_dijkstra(
 
     target_id = active_rwy_id.upper()
 
-    adj = {nid: [] for nid in nodes}
+    adj: dict[str, list] = {nid: [] for nid in nodes}
     for edge in edges:
         u, v, ref, is_rwy = edge[0], edge[1], edge[2], edge[3]
         is_oneway = edge[4] if len(edge) > 4 else False
@@ -426,6 +450,8 @@ def _run_dijkstra(
                 if last_hold_idx is not None and last_hold_hp is not None:
                     truncated_steps = steps[: last_hold_idx + 1]
                     hold_ref = last_hold_hp.get("ref", "").upper()
+                    if hold_ref.startswith("HP-"):
+                        hold_ref = ""      # loader placeholder, not a real name
                     hold_instruction = (
                         f"HOLD SHORT RWY {target_id} AT {hold_ref}" if hold_ref else f"HOLD SHORT RWY {target_id}"
                     )
@@ -441,12 +467,16 @@ def _run_dijkstra(
                             continue
                         cross_rwy = hp.get("runway") or ""
                         hold_ref = hp.get("ref", "").upper()
+                        if not cross_rwy:
+                            continue                # no runway name, nothing sensible to say
+                        if hold_ref.startswith("HP-"):
+                            hold_ref = ""
                         hold_instruction = (
                             f"HOLD SHORT RWY {cross_rwy} AT {hold_ref}" if hold_ref else f"HOLD SHORT RWY {cross_rwy}"
                         )
                         break
 
-            merged = []
+            merged: list[list[Any]] = []
             for ref, d, rwy_flag, _, _ in truncated_steps:
                 if not ref:
                     continue
@@ -458,7 +488,7 @@ def _run_dijkstra(
             if len(merged) > 1 and not merged[0][2] and merged[0][1] < 35.0:
                 merged.pop(0)
 
-            clean_route = []
+            clean_route: list[str] = []
             for ref, total_dist, rwy_flag in merged:
                 if rwy_flag and ref.startswith("RWY "):
                     rwy_num = ref.replace("RWY ", "")
@@ -468,7 +498,7 @@ def _run_dijkstra(
                 else:
                     clean_route.append(ref)
 
-            deduped = []
+            deduped: list[str] = []
             for step in clean_route:
                 if len(deduped) >= 2 and deduped[-2] == step and not deduped[-1].startswith(("CROSS ", "TAXI ")):
                     deduped.pop()
@@ -482,13 +512,29 @@ def _run_dijkstra(
                     deduped.append(hold_instruction)
             return deduped
 
-        if curr in visited:
+        prev_ref = next((s[0] for s in reversed(steps) if s[0]), "")
+        if (curr, prev_ref) in visited:
             continue
-        visited.add(curr)
+        visited.add((curr, prev_ref))
         for nxt, w, raw_dist, ref, is_rwy, is_oneway in adj[curr]:
-            if nxt not in visited:
+            if all(step[3] != nxt for step in steps):             # no loops
+                # Not a pushback: the first taxiway entered must be ahead of the aircraft.
+                # A leg that requires a U-turn / 360 is skipped entirely.
+                if ac_heading is not None and curr == start_node:
+                    brg = _bearing(
+                        nodes[curr][0], nodes[curr][1], nodes[nxt][0], nodes[nxt][1],
+                    )
+                    if abs(_turn_angle(ac_heading, brg)) > MAX_INITIAL_TURN:
+                        continue
+                weight = w
+                if ref and prev_ref and ref != prev_ref:
+                    weight += CHANGE_PENALTY_M
+                if occupied is not None:
+                    key = (ref or "").upper().strip()
+                    if key and not key.startswith("RWY ") and key in occupied:
+                        weight += w * (OCCUPIED_PENALTY - 1.0)
                 next_steps = steps + [(ref, raw_dist, is_rwy, nxt, is_oneway)]
-                heapq.heappush(pq, (cost + w, nxt, next_steps))
+                heapq.heappush(pq, (cost + weight, nxt, next_steps))
 
     return []
 
@@ -508,11 +554,75 @@ def find_shortest_taxi_route(icao: str, ac_lat: float, ac_lon: float, target_rwy
     )
 
 
+def choose_stand(icao: str, lat: float, lon: float, request: str, taken=()) -> tuple[dict | None, str]:
+    """(free stand for the user, name of the stand they asked for if it is taken).
+
+    Order of preference: the stand asked for, the apron asked for, the nearest free stand.
+    `taken` is (lat, lon) of every stand or aircraft in use. None if the apron asked for is full."""
+    req = request.upper()
+    stands = [s for s in get_taxi_graph(icao, lat, lon).get("parking", []) if s.get("name")]
+
+    def free(s):
+        return all(_haversine_m(s["lat"], s["lon"], a, o) > 30.0 for a, o in taken)
+
+    def nearest(options):
+        return min((s for s in options if free(s)), default=None,
+                   key=lambda s: _haversine_m(lat, lon, s["lat"], s["lon"]))
+
+    named = [s for s in stands if _request_matches(req, s["name"].upper())]
+    if named:
+        wanted = max(named, key=lambda s: len(s["name"]))
+        if free(wanted):
+            return wanted, ""
+        same = [s for s in stands if s.get("apron") == wanted.get("apron")]
+        return nearest(same) or nearest(stands), wanted["name"]
+    apron = [s for s in stands if s.get("apron") and _request_matches(req, s["apron"].upper())]
+    return nearest(apron or stands), ""
+
+
 def find_taxi_to_apron(
-    icao: str, ac_lat: float, ac_lon: float, pilot_request: str = "", active_rwy_id: str = ""
+    icao: str,
+    ac_lat: float,
+    ac_lon: float,
+    pilot_request: str = "",
+    active_rwy_id: str = "",
+    ac_heading: float | None = None,
+    occupied: set[str] | None = None,
+    goal: dict | None = None,
 ) -> list[str]:
     graph = get_taxi_graph(icao, ac_lat, ac_lon)
     req = pilot_request.upper()
+
+    def route_to(glat: float, glon: float) -> list[str]:
+        route = _run_dijkstra(
+            graph,
+            ac_lat,
+            ac_lon,
+            glat,
+            glon,
+            active_rwy_id=active_rwy_id,
+            is_departure=False,
+            ac_heading=ac_heading,
+            occupied=occupied,
+        )
+        # No taxiway ahead fits the heading: fall back to the best available route
+        # rather than leaving the pilot with no taxi instruction at all.
+        if not route and ac_heading is not None:
+            route = _run_dijkstra(
+                graph,
+                ac_lat,
+                ac_lon,
+                glat,
+                glon,
+                active_rwy_id=active_rwy_id,
+                is_departure=False,
+                ac_heading=None,
+                occupied=occupied,
+            )
+        return route
+
+    if goal:                        # a particular stand: by position, as names can repeat
+        return route_to(goal["lat"], goal["lon"])
 
     # Match parking spots on a longest-first basis so "GATE 7" wins over "GATE 71" etc.
     parking_spots = [s for s in graph.get("parking", []) if s.get("name") and _request_matches(req, s["name"].upper())]
@@ -521,9 +631,7 @@ def find_taxi_to_apron(
             parking_spots,
             key=lambda s: len(s["name"].upper()) - _haversine_m(ac_lat, ac_lon, s["lat"], s["lon"]) / 1e6,
         )
-        return _run_dijkstra(
-            graph, ac_lat, ac_lon, best["lat"], best["lon"], active_rwy_id=active_rwy_id, is_departure=False
-        )
+        return route_to(best["lat"], best["lon"])
 
     aprons = graph.get("aprons", [])
     if not aprons:
@@ -545,6 +653,30 @@ def find_taxi_to_apron(
         else:
             chosen = min(candidates, key=lambda a: _haversine_m(ac_lat, ac_lon, a["lat"], a["lon"]))
 
-    return _run_dijkstra(
-        graph, ac_lat, ac_lon, chosen["lat"], chosen["lon"], active_rwy_id=active_rwy_id, is_departure=False
-    )
+    return route_to(chosen["lat"], chosen["lon"])
+
+
+def occupied_taxiway_refs(graph: dict, positions) -> set[str]:
+    """Cleaned taxiway refs within OCCUPIED_SNAP_M of any ground aircraft position.
+
+    `positions` is an iterable of (lat, lon). Runway segments are ignored. Used to keep
+    the pilot off a taxiway that is already occupied (head-to-head protection).
+    """
+    nodes = graph.get("nodes", {})
+    edges = graph.get("edges", [])
+    if not nodes or not edges or not positions:
+        return set()
+    occupied = set()
+    for lat, lon in positions:
+        best_dist, best_ref = math.inf, None
+        for u, v, ref, is_rwy, _is_oneway in edges:
+            if u not in nodes or v not in nodes or is_rwy or not ref:
+                continue
+            d = _project_point_to_segment(
+                lat, lon, nodes[u][0], nodes[u][1], nodes[v][0], nodes[v][1],
+            )[1]
+            if d < best_dist:
+                best_dist, best_ref = d, (ref or "").upper().strip()
+        if best_ref is not None and best_dist <= OCCUPIED_SNAP_M:
+            occupied.add(best_ref)
+    return occupied

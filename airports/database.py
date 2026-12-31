@@ -1,19 +1,19 @@
-import glob
-import re
-import configparser
-import gzip
-import tomllib
-import os
-import sqlite3
-from functools import lru_cache
-import math
-import sys
-from config import cfg
 import csv
+import glob
+import gzip
 import io
 import json
+import math
+import os
+import re
+import sqlite3
+import sys
+import tomllib
 import urllib.request
-import xml.etree.ElementTree as ET
+from functools import lru_cache
+from typing import Any
+
+from config import cfg
 
 OURAIRPORTS_FREQ_URL = "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv"
 FREQ_CACHE_FILE = os.path.join(cfg.cache_dir, "global_frequencies.json")
@@ -105,6 +105,26 @@ def get_nearby_airport_names(lat_round: float, lon_round: float) -> list[str]:
             return [row[0].title().strip() for row in cur.fetchall() if row[0]]
     except Exception:
         return []
+
+
+def airports_near(lat: float, lon: float, radius_nm: float) -> list[tuple[str, float, float, float]]:
+    """(icao, lat, lon, distance NM) of land airports within radius_nm, nearest first."""
+    cache_path = _find_navdata_cache()
+    if not cache_path:
+        return []
+    dlat = radius_nm / 60.0
+    cos_lat = max(0.1, math.cos(math.radians(lat)))
+    try:
+        with sqlite3.connect(f"file:{cache_path}?mode=ro", uri=True, timeout=1.0) as conn:
+            rows = conn.execute(
+                "SELECT ident, lat, lon FROM positioned WHERE type = 1 "
+                "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
+                (lat - dlat, lat + dlat, lon - dlat / cos_lat, lon + dlat / cos_lat)).fetchall()
+    except Exception as e:
+        print(f"[Nearby Airports Error]: {e}")
+        return []
+    found = [(i.upper(), a, o, math.hypot((a - lat) * 60.0, (o - lon) * 60.0 * cos_lat)) for i, a, o in rows]
+    return sorted((f for f in found if f[3] <= radius_nm), key=lambda f: f[3])
 
 
 def find_nearest_airport_icao(lat: float, lon: float) -> tuple[str, float]:
@@ -331,7 +351,7 @@ def _fix_runways(runways: list[dict]) -> None:
 def get_airport_info(icao: str) -> dict:
     """Queries FlightGear's live navdata SQLite cache (read-only) for airport, runways, and frequencies."""
     icao = (icao or "").upper().strip()
-    info = {
+    info: dict[str, Any] = {
         "icao": icao or "UNKNOWN",
         "name": icao or "Local Airport",
         "elevation_ft": 0,
@@ -367,7 +387,7 @@ def get_airport_info(icao: str) -> dict:
             apt_rowid, raw_name, elev_m = apt_row
             clean_name = (raw_name or icao).title().replace("Intl", "International").strip()
             info["name"] = clean_name
-            info["elevation_ft"] = int(round(float(elev_m or 0) * 3.28084))
+            info["elevation_ft"] = round(float(elev_m or 0) * 3.28084)
 
             # 2. Fetch Runways & Exact Threshold Coordinates (inspect columns safely across FG versions)
             cur.execute("PRAGMA table_info(runway)")
@@ -458,6 +478,7 @@ def get_airport_info(icao: str) -> dict:
     else:
         info["is_towered"] = False
         info["active_facility"] = "TRAFFIC"
-        info["frequencies"]["CTAF"] = 122.8
+        # keep the field's own frequency if it has one
+        info["frequencies"].setdefault("CTAF", info["frequencies"].get("UNICOM", 122.8))
 
     return info
