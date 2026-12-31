@@ -11,7 +11,7 @@ class RunwayState:
         self._picked = 0.0
         self.traffic_reason = ""      # why the user can't use the runway ("" = free)
         self.departure_block = ""     # why the user can't depart yet, queue included ("" = their turn)
-        self.user_ready_at = None     # when the user joined the departure queue
+        self.user_ready_at: float | None = None     # when the user joined the departure queue
         self.user_wants = "takeoff"   # what they asked for: takeoff, backtrack or line up
         self.user_needs_backtrack = False   # too little runway ahead of where they are waiting
         self.user_hold_name = ""      # the runway end the user is waiting at, e.g. "12" while 30 is in use

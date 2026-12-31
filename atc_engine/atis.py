@@ -4,12 +4,15 @@ import re
 import tempfile
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import edge_tts
+
 from airports.runway_picker import PHONETIC_MAP
 from atc_engine.runway import runway_state
-from flightgear.models import AircraftContext
 from config import cfg
+from flightgear.models import AircraftContext
+from audio.voices import atc_voice
 
 ATIS_LETTERS = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 SILENT_GAP_SEC = cfg.audio.atis_pause  # Realistic pause between ATIS repeats
@@ -20,21 +23,18 @@ HPA_TO_INHG = 0.02953  # 1 hPa = 0.02953 inHg
 INHG_TO_HPA = 33.8639  # 1 inHg = 33.8639 hPa
 SM_TO_KM = 1.60934  # 1 statute mile = 1.60934 km
 
+CLOUD_COVERAGE = {
+    "FEW": "few",
+    "SCT": "scattered",
+    "BKN": "broken",
+    "OVC": "overcast",
+}
+
 # Try the dedicated METAR library; fall back to hand-parsing if unavailable.
 try:
     from metar.Metar import Metar as _MetarLib
 except ImportError:
-    _MetarLib = None
-
-def _clean_metar(raw: str) -> str:
-    """Strip FlightGear/NOAA leading timestamps (e.g., '2026/12/29 09:00 HUEN ...' -> 'HUEN ...')."""
-    if not raw:
-        return ""
-    # Find the first 4-letter ICAO code followed by a 6-digit Zulu timestamp (DDHHMMZ)
-    m = re.search(r"\b([A-Z]{4}\s+\d{6}Z\b.*)", raw.strip())
-    if m:
-        return m.group(1)
-    return raw.strip()
+    _MetarLib = None  # type: ignore[misc, assignment]
 
 def _lib_to_metardata(metar: str, year: int | None = None, month: int | None = None, obs_time_hhmm: str = "") -> "MetarData | None":
     """Convert a metar-lib Metar object into our MetarData, or None on failure."""
@@ -83,7 +83,8 @@ def _lib_to_metardata(metar: str, year: int | None = None, month: int | None = N
             cov = entry[0]
             hgt = entry[1]
             hgt_ft = int(hgt.value("FT")) if hgt is not None else 0
-            cloud_parts.append(f"{cov.lower()} clouds at {_speak_feet(hgt_ft)} feet")
+            spoken_cov = CLOUD_COVERAGE.get(str(cov).upper(), str(cov).lower())
+            cloud_parts.append(f"{spoken_cov} clouds at {_speak_feet(hgt_ft)} feet")
         except (IndexError, TypeError, ValueError, AttributeError):
             continue
     if cloud_parts:
@@ -109,7 +110,7 @@ def _lib_to_metardata(metar: str, year: int | None = None, month: int | None = N
     press = getattr(m, "press", None)
     if press is not None:
         try:
-            d.qnh_hpa = int(round(float(press.value("HPA"))))
+            d.qnh_hpa = round(float(press.value("HPA")))
             d.qnh_inhg = round(float(press.value("IN")), 2)
         except (ValueError, TypeError, AttributeError):
             pass
@@ -153,7 +154,7 @@ def _split_metar_prefix(raw: str) -> tuple[str, int | None, int | None, str]:
 
     return text, year, month, ""
 
-def _speak_number(value: int | float) -> str:
+def _speak_number(value: float) -> str:
     """Speak a number digit by digit, preserving a single decimal point."""
     s = f"{value:g}"
     parts: list[str] = []
@@ -254,7 +255,8 @@ def parse_metar(metar: str) -> MetarData:
         tok = tokens[idx]
         m = re.fullmatch(r"(FEW|SCT|BKN|OVC)(\d{3})", tok)
         if m:
-            cloud_parts.append(f"{m.group(1).lower()} clouds at {_speak_feet(int(m.group(2)) * 100)} feet")
+            spoken_cov = CLOUD_COVERAGE.get(m.group(1).upper(), m.group(1).lower())
+            cloud_parts.append(f"{spoken_cov} clouds at {_speak_feet(int(m.group(2)) * 100)} feet")
             idx += 1
             continue
         m = re.fullmatch(r"VV(\d{3})", tok)
@@ -277,10 +279,10 @@ def parse_metar(metar: str) -> MetarData:
         tok = tokens[idx]
         m = re.fullmatch(r"(M?\d{2})/(M?\d{2})", tok)
         if m:
-            t = int(m.group(1))
-            d = int(m.group(2))
-            data.temp_c = -t if m.group(1).startswith("M") else t
-            data.dew_c = -d if m.group(2).startswith("M") else d
+            temp_val = int(m.group(1))
+            dew_val = int(m.group(2))
+            data.temp_c = -temp_val if m.group(1).startswith("M") else temp_val
+            data.dew_c = -dew_val if m.group(2).startswith("M") else dew_val
             idx += 1
             continue
         break
@@ -311,7 +313,7 @@ class ATISBroadcaster:
     def __init__(self):
         self.start_time = time.time()
         self.last_hour = -1
-        self.letter_idx = datetime.now(timezone.utc).hour % 26
+        self.letter_idx = datetime.now(UTC).hour % 26
         self.cached_icao = ""
         self.cached_text = ""
         self.last_rwy = ""
@@ -369,9 +371,7 @@ class ATISBroadcaster:
             return True
         if abs(wind_kts - self.last_wind_kts) >= 5:
             return True
-        if self.last_qnh_hpa > 0 and abs(qnh_hpa - self.last_qnh_hpa) >= 1.0:
-            return True
-        return False
+        return bool(self.last_qnh_hpa > 0 and abs(qnh_hpa - self.last_qnh_hpa) >= 1.0)
 
     def build_atis_script(self, ctx: AircraftContext) -> tuple[str, bool]:
         """Returns (script_text, needs_audio_rebuild).
@@ -383,7 +383,7 @@ class ATISBroadcaster:
         Uses live METAR from /environment/metar/data when available; falls back to
         hardcoded standard values otherwise.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         active_rwy = runway_state.active(ctx)
         rwy_id = str(active_rwy["id"])
         changed = False
@@ -540,7 +540,7 @@ class ATISBroadcaster:
             if self.audio_ready and os.path.exists(self.audio_path) and self.cached_icao == ctx.airport_icao:
                 return
             tmp_new = self.audio_path + ".tmp.mp3"
-            communicate = edge_tts.Communicate(text, cfg.audio.voice, rate=cfg.audio.rate)
+            communicate = edge_tts.Communicate(text, atc_voice("ATIS"), rate=cfg.audio.rate)
             await communicate.save(tmp_new)
             os.replace(tmp_new, self.audio_path)
             self.audio_duration_sec = await self._probe_duration(self.audio_path)

@@ -3,9 +3,9 @@ import random
 import re
 import time
 
-from airports.taxi_router import find_shortest_taxi_route, find_taxi_to_apron
+from airports.taxi_router import choose_stand, find_shortest_taxi_route, find_taxi_to_apron
 from atc_engine.atis import atis_broadcaster
-from atc_engine.discipline import clean_route
+from atc_engine.discipline import clean_route, clean_taxiway
 from atc_engine.prompts import _extract_crossing_runway, _format_route_phrase, _spoken_freq, _spoken_runway
 from atc_engine.runway import runway_state
 from atc_engine.state import generate_squawk
@@ -33,6 +33,7 @@ PATTERNS = [
     ("POSITION", r"\b(downwind|base|crosswind|upwind)\b"),
     ("LEAVING", r"leaving|clear of (the )?(zone|area)|frequency change"),
     ("INBOUND", r"inbound|for landing|miles? (to the )?(north|south|east|west)"),
+    ("CHECK_IN", r"\bdeparted\b|\bairborne\b|with you|\bpassing \d|\bclimbing\b|(going|heading|en ?route) to\b"),
     ("HOLDING", r"holding (short|point)"),
     ("GOODBYE", r"good ?(day|bye|night)|see you|thank you|shutting down|on blocks"),
     ("ACK", r"^\W*(roger|wilco|copy|affirm)\b"),
@@ -59,7 +60,7 @@ def wind_phrase(ctx) -> str:
 class Call:
     """One transmission being answered."""
 
-    def __init__(self, ctx, state, transcript: str):
+    def __init__(self, ctx, state, transcript: str, occupied=(), ac_heading: float | None = None):
         self.ctx, self.state, self.text = ctx, state, transcript.lower()
         self.cs = ctx.phonetic_callsign
         self.rwy_id = str(state.assigned["runway"])
@@ -67,6 +68,8 @@ class Call:
         self.tower, self.ground = ctx.facilities.get("TWR"), ctx.facilities.get("GND")
         self.station = ctx.airport_name.replace("International", "").strip()
         self.on_ground = ctx.sim.on_ground
+        self.heading = ac_heading if ac_heading is not None else getattr(ctx.sim, "heading", None)
+        self.occupied = {str(t).upper().strip() for t in occupied}
         for side in ("left", "right"):
             if re.search(rf"\b{side}\b", self.text):
                 state.assigned["pattern_dir"] = side
@@ -104,7 +107,21 @@ def circuits(c: Call) -> str:
                  pick("report ready for taxi", "call ready to taxi"))
 
 
+def check_in(c: Call) -> str | None:
+    """First call to a controller once airborne."""
+    if c.on_ground:
+        return None
+    if c.ctx.tuned_role not in ("APP", "DEP"):
+        return c.say("roger")
+    if (c.ctx.sim.destination or "").upper() == c.ctx.airport_icao:     # arriving
+        return c.say("radar contact", wind_phrase(c.ctx), f"expect Runway {c.rwy}")
+    altitude = c.state.assigned.get("altitude")
+    return c.say("radar contact", f"maintain {altitude} feet" if altitude else "", "proceed on course")
+
+
 def vfr_departure(c: Call) -> str:
+    if not c.on_ground:
+        return check_in(c) or ""
     c.state.clearance_type = "VFR_DEPARTURE"
     c.state.assigned["altitude"] = c.ctx.vfr_cruise_alt
     return c.say("VFR departure approved", f"maintain {c.ctx.vfr_cruise_alt} feet", c.squawk(), c.atis(),
@@ -133,7 +150,8 @@ def taxi(c: Call) -> str:
         squawk = c.squawk()
     steps = find_shortest_taxi_route(c.ctx.airport_icao, c.ctx.sim.lat, c.ctx.sim.lon, c.state.assigned["runway_obj"])
     c.state.taxi_cleared = True
-    handoff = f"{c.contact('Tower', c.tower)} when ready" if c.ctx.tuned_role == "GND" and c.tower else ""
+    c.state.route_steps = clean_route(steps, c.rwy_id)
+    handoff = ""                                      # traffic/handoff.py sends the user to Tower
     return c.say(wind_phrase(c.ctx), f"taxi to holding point Runway {c.rwy} {c.route(steps, c.rwy_id)}".strip(),
                  squawk, c.atis(), handoff)
 
@@ -141,11 +159,25 @@ def taxi(c: Call) -> str:
 def vacated(c: Call) -> str:
     if c.ctx.tuned_role == "TWR" and c.ground:
         return c.say(pick("roger", "welcome back"), c.contact("Ground", c.ground))
+    stand, refused = choose_stand(c.ctx.airport_icao, c.ctx.sim.lat, c.ctx.sim.lon, c.text,
+                                  getattr(c.state, "taken_stands", ()))
     steps = find_taxi_to_apron(c.ctx.airport_icao, c.ctx.sim.lat, c.ctx.sim.lon,
-                               pilot_request=c.text, active_rwy_id=c.rwy_id)
+                               pilot_request=c.text, goal=stand, active_rwy_id=c.rwy_id,
+                               ac_heading=c.heading, occupied=c.occupied)
     c.state.taxi_in_cleared = True
+    c.state.route_steps = []
     c.state.landing_cleared = c.state.takeoff_cleared = c.state.runway_entry = False
-    return c.say(f"taxi to the apron {c.route(steps)}".strip())
+    # Never clear the pilot onto a taxiway that is already occupied (head-to-head);
+    # sequence them behind the traffic instead.
+    first = clean_taxiway(steps[0]) if steps else ""
+    if steps and first and first in c.occupied:
+        return c.say("hold position", "give way to traffic on the taxiway")
+    c.state.route_steps = clean_route(steps)
+    if not stand:
+        return c.say(f"taxi to the apron {c.route(steps)}".strip())
+    c.state.user_stand = (stand["lat"], stand["lon"])       # AI traffic keeps off it
+    return c.say(f"{refused} is occupied" if refused else "",
+                 f"taxi to {stand['name'].title()} {c.route(steps)}".strip())
 
 
 def not_on_ground_unit(c: Call) -> str | None:
@@ -291,6 +323,7 @@ HANDLERS = {
     "POSITION": position, "INBOUND": inbound,
     "TRAFFIC_IN_SIGHT": lambda c: c.say("roger", "follow that traffic" if runway_state.sequence_note else ""),
     "LEAVING": lambda c: c.say("frequency change approved", pick("good day", "safe flight")),
+    "CHECK_IN": check_in,
     "HOLDING": lambda c: ("" if runway_state.user_ready_at      # already in the queue: nothing to add
                           else c.say(c.contact("Tower", c.tower)) if c.ctx.tuned_role == "GND" and c.tower
                           else c.say("roger", "report ready for departure")),
@@ -299,13 +332,13 @@ HANDLERS = {
 }
 
 
-def answer(intent: str, ctx, state, transcript: str) -> str | None:
+def answer(intent: str, ctx, state, transcript: str, occupied=(), ac_heading: float | None = None) -> str | None:
     """The controller's reply ('' = stay silent), or None if the rules can't handle it."""
     if intent not in HANDLERS:
         return None
-    call = Call(ctx, state, transcript)
+    call = Call(ctx, state, transcript, occupied=occupied, ac_heading=ac_heading)
     if not ctx.is_towered:
-        return f"{call.cs}, {call.station} is uncontrolled, {wind_phrase(ctx)}, no reported traffic."
+        return ""                                   # CTAF: nobody is there to answer
     if call.on_ground and ctx.tuned_role in ("APP", "DEP") and (call.ground or call.tower):
         unit, freq = ("Ground", call.ground) if call.ground else ("Tower", call.tower)
         return call.say(call.contact(unit, freq))

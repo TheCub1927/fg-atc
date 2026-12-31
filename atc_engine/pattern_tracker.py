@@ -1,5 +1,7 @@
 import math
+
 from flightgear.models import AircraftContext
+
 
 def _angle_diff(a: float, b: float) -> float:
     """Smallest signed difference between two headings (-180 to +180)."""

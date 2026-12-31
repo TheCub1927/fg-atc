@@ -1,5 +1,6 @@
-from collections import deque
 import random
+from collections import deque
+
 
 def generate_squawk() -> str:
     while True:
@@ -14,6 +15,7 @@ class ATCState:
         self.identified = False
         self.atis_verified = False
 
+        self.station_icao: str | None = None
         self.ifr_pending_readback = False
         self.squawk_assigned = False
         self.taxi_cleared = False
@@ -21,6 +23,11 @@ class ATCState:
         self.landing_cleared = False
         self.taxi_in_cleared = False
         self.has_departed = False
+        self.runway_entry = False
+        self.expect_readback = ""
+        self.route_steps: list[str] = []
+        self.last_call = ""
+        self.repeats = 0
 
         self.clearance_type: str | None = None  # "VFR_CIRCUITS", "VFR_DEPARTURE", or "IFR_CLEARANCE"
         self.assigned = {
@@ -32,6 +39,8 @@ class ATCState:
             "pattern_dir": "left",
         }
         self.radio_history = deque(maxlen=8)
+        self.user_stand: tuple[float, float] | None = None
+        self.taken_stands: list[tuple[float, float]] = []
 
     def switch_role(self, new_role: str | None):
         """Require fresh callsign check when tuning a new controller, while keeping clearances."""
@@ -49,6 +58,7 @@ class ATCState:
         self.takeoff_cleared = False
         self.landing_cleared = False
         self.taxi_in_cleared = False
+        self.route_steps, self.last_call, self.repeats = [], "", 0
 
     def log_exchange(self, pilot_text: str, atc_speech: str):
         self.radio_history.append({"role": "user", "content": pilot_text})
