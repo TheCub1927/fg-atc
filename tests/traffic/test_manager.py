@@ -3,10 +3,9 @@ import types
 
 import pytest
 
-import traffic.manager as manager
-from traffic.classes import CLASSES, classify
-from traffic.motion import Frame
 from flightgear.models import AircraftContext, SimTelemetry
+from traffic import manager
+from traffic.classes import CLASSES, classify
 
 
 def _manager(monkeypatch, ai_models, ai_voices=None):
@@ -80,13 +79,13 @@ def test_pick_type_normal_prefers_jet_when_available(monkeypatch):
     m = _manager(monkeypatch, ["Aircraft/B737/Models/B737.xml", "Aircraft/c172p/Models/c172p.xml"])
     # non-5X picks from the jet pool (the c172 light is excluded when a jet exists)
     for _ in range(30):
-        path, perf = m._pick_type("ABC123")
+        path, _perf = m._pick_type("ABC123")
         assert "B737" in path
 
 
 def test_pick_type_only_light_falls_back_to_light(monkeypatch):
     m = _manager(monkeypatch, ["Aircraft/c172p/Models/c172p.xml"])
-    path, perf = m._pick_type("ABC123")
+    path, _perf = m._pick_type("ABC123")
     assert classify(path) == "light"
 
 

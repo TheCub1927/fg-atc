@@ -1,8 +1,7 @@
 """Tests for traffic.classes (aircraft classification and Perf)."""
 import pytest
 
-from traffic.classes import CLASSES, Perf, classify
-
+from traffic.classes import CLASSES, classify
 
 # --- classify ---
 

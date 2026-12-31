@@ -1,9 +1,10 @@
 """Tests for audio/radio_bus.py (FrequencyBus tuning/playback logic)."""
 import asyncio
 
+import numpy as np
 import pytest
 
-import audio.radio_bus as radio_bus
+from audio import radio_bus
 from audio.radio_bus import FrequencyBus, LiveTransmission
 
 
@@ -17,9 +18,14 @@ def _bus(monkeypatch, speech_words_per_sec=2.0, min_join=0.6, tolerance=0.05, mi
     # Shorten the broadcast wait for behavioral tests (the real formula is covered
     # separately in test_estimate_duration_respects_minimum).
     monkeypatch.setattr(FrequencyBus, "estimate_duration", lambda self, text: duration)
+
+    async def fake_synthesize(text, voice, distance_nm=0.0):
+        return np.zeros(int(duration * radio_bus.RATE), dtype=np.int16)
+
+    monkeypatch.setattr(radio_bus, "synthesize", fake_synthesize)
     played, stopped = [], []
 
-    async def play_clip_fn(text, voice, start_sec=0, show_subtitle=False):
+    async def play_clip_fn(text, voice, start_sec=0, show_subtitle=False, distance_nm=0.0):
         played.append((text, voice, start_sec, show_subtitle))
 
     async def stop_clip_fn():
@@ -69,7 +75,7 @@ def test_set_user_tx():
 
 
 def test_broadcast_plays_when_tuned(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch)
+    bus, played, _stopped = _bus(monkeypatch)
     bus._current_tuned_mhz = 121.9
     asyncio.run(bus.broadcast(121.9, "ABC", "ATC", "hello world", "voice1"))
     assert len(played) == 1
@@ -82,14 +88,14 @@ def test_broadcast_plays_when_tuned(monkeypatch):
 
 
 def test_broadcast_does_not_play_when_not_tuned(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch)
+    bus, played, _stopped = _bus(monkeypatch)
     bus._current_tuned_mhz = 124.3  # different freq
     asyncio.run(bus.broadcast(121.9, "ABC", "ATC", "hello", "voice1"))
     assert played == []
 
 
 def test_broadcast_tolerance_within_range_plays(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch, tolerance=0.05)
+    bus, played, _stopped = _bus(monkeypatch, tolerance=0.05)
     bus._current_tuned_mhz = 121.91  # within 0.05 of 121.9
     asyncio.run(bus.broadcast(121.9, "ABC", "AI_PILOT", "hello", "voice1"))
     assert len(played) == 1
@@ -97,14 +103,14 @@ def test_broadcast_tolerance_within_range_plays(monkeypatch):
 
 
 def test_broadcast_outside_tolerance_does_not_play(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch, tolerance=0.05)
+    bus, played, _stopped = _bus(monkeypatch, tolerance=0.05)
     bus._current_tuned_mhz = 121.9
     asyncio.run(bus.broadcast(121.9 + 0.5, "ABC", "ATC", "hello", "voice1"))
     assert played == []
 
 
 def test_broadcast_waits_for_user_to_stop_transmitting(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch)
+    bus, played, _stopped = _bus(monkeypatch)
     bus._current_tuned_mhz = 121.9  # tuned, so it would play once unblocked
     async def scenario():
         bus.user_transmitting = True
@@ -121,7 +127,7 @@ def test_broadcast_waits_for_user_to_stop_transmitting(monkeypatch):
 
 
 def test_on_frequency_changed_off_stops_and_clears(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch)
+    bus, _played, stopped = _bus(monkeypatch)
     bus._current_tuned_mhz = 121.9
     asyncio.run(bus.on_frequency_changed(None, False))
     assert stopped == [True]
@@ -129,14 +135,14 @@ def test_on_frequency_changed_off_stops_and_clears(monkeypatch):
 
 
 def test_on_frequency_changed_same_powered_noop(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch)
+    bus, _played, stopped = _bus(monkeypatch)
     bus._current_tuned_mhz = 121.9
     asyncio.run(bus.on_frequency_changed(121.9, True))
     assert stopped == []  # no change -> no stop
 
 
 def test_on_frequency_changed_restarts_live_tx_when_remaining(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch, min_join=0.6)
+    bus, played, _stopped = _bus(monkeypatch, min_join=0.6)
     import time
     # simulate an in-progress ATC transmission that just started
     bus.active_tx["121.900"] = LiveTransmission(
@@ -146,14 +152,14 @@ def test_on_frequency_changed_restarts_live_tx_when_remaining(monkeypatch):
     asyncio.run(bus.on_frequency_changed(121.9, True))
     # restarted playback with a nonzero start offset and ATC subtitle
     assert len(played) == 1
-    text, voice, start_sec, subtitle = played[0]
+    text, _voice, start_sec, subtitle = played[0]
     assert text == "hello"
     assert start_sec > 0.0
     assert subtitle is True
 
 
 def test_on_frequency_changed_skips_join_when_too_late(monkeypatch):
-    bus, played, stopped = _bus(monkeypatch, min_join=0.6)
+    bus, played, _stopped = _bus(monkeypatch, min_join=0.6)
     import time
     # transmission nearly finished (remaining < min_join) -> do not rejoin
     bus.active_tx["121.900"] = LiveTransmission(

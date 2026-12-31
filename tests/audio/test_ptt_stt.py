@@ -1,14 +1,11 @@
 """Tests for audio/ptt_stt.py pure text-normalization functions."""
 import types
 
-import pytest
-
-import audio.ptt_stt as ptt_stt
+from audio import ptt_stt
 from audio.ptt_stt import (
     _is_garbage_transcript,
     _match_any_callsign,
     _normalize_phonetic_tokens,
-    _normalize_squawk_digits,
 )
 
 

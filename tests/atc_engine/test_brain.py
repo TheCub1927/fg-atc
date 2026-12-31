@@ -1,8 +1,6 @@
 """Tests for atc_engine/brain.py pure helpers."""
 import types
 
-import pytest
-
 from atc_engine.brain import (
     _check_readback_in_python,
     _get_approach_geometry,
@@ -128,7 +126,7 @@ def test_approach_geometry_sector_and_alignment():
 def test_approach_geometry_not_aligned():
     rwy = {"lat": 0.0, "lon": 0.0, "heading": 0.0}
     ctx = ctx_with(lat=-0.1, lon=0.0, heading=90.0)  # heading east while rwy north
-    sector, aligned = _get_approach_geometry(ctx, rwy)
+    _sector, aligned = _get_approach_geometry(ctx, rwy)
     assert aligned is False
 
 

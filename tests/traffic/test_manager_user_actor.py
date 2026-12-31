@@ -2,18 +2,18 @@ import math
 import types
 
 import pytest
+from traffic.actors import UserActor
 
+from atc_engine.brain import state as atc_state
+from atc_engine.runway import runway_state
 from audio.radio_bus import FrequencyBus
 from flightgear.models import AircraftContext, SimTelemetry
-from traffic.actors import UserActor
-from traffic.classes import CLASSES
-from traffic.airfield import Runway
 from traffic import manager
+from traffic.airfield import Runway
+from traffic.classes import CLASSES
 from traffic.manager import TrafficManager
 from traffic.motion import Frame
 from traffic.mover import AIAircraft
-from atc_engine.brain import state as atc_state
-from atc_engine.runway import runway_state
 
 NM = 1852.0
 FRAME = Frame(0.0, 0.0)
@@ -117,7 +117,7 @@ def test_sync_user_uses_active_runway():
 
 def test_user_runway_reason_ignores_ai_behind_player():
     m = _manager()
-    ctx = _ctx(-1.5)
+    _ctx(-1.5)
     m.user = _player(-1.5)
     m.aircraft[1] = _ai(1, "ABC123", -2.0)
 

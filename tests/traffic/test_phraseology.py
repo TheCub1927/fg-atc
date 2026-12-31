@@ -1,9 +1,7 @@
 """Tests for traffic.phraseology and flightgear.client.callsign_to_phonetic."""
-import pytest
 
 from flightgear.client import callsign_to_phonetic
 from traffic.phraseology import AIPhraseology
-
 
 # --- callsign_to_phonetic (in flightgear/client.py) ---
 

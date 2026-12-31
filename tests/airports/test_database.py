@@ -5,7 +5,6 @@ import pytest
 
 import airports.database as db
 
-
 # --- _fix_runways (pure) ---
 
 
@@ -107,8 +106,8 @@ def navdata_cache(tmp_path, monkeypatch):
     path = str(tmp_path / "navdata_test.cache")
     _make_cache(path)
     monkeypatch.setattr(db, "_find_navdata_cache", lambda: path)
-    monkeypatch.setattr(db, "_load_global_frequencies", lambda: {})
-    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", lambda: {})
+    monkeypatch.setattr(db, "_load_global_frequencies", dict)
+    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", dict)
     db.get_airport_info.cache_clear()
     yield path
     db.get_airport_info.cache_clear()
@@ -158,8 +157,8 @@ def test_get_airport_info_non_towered_adds_ctaf(tmp_path, monkeypatch):
     path = str(tmp_path / "navdata_non_towered.cache")
     _make_cache(path, comms=[("ATIS", "KJFK ATIS", 50, 126200)])
     monkeypatch.setattr(db, "_find_navdata_cache", lambda: path)
-    monkeypatch.setattr(db, "_load_global_frequencies", lambda: {})
-    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", lambda: {})
+    monkeypatch.setattr(db, "_load_global_frequencies", dict)
+    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", dict)
     db.get_airport_info.cache_clear()
     info = db.get_airport_info("KJFK")
     assert info["is_towered"] is False
@@ -171,8 +170,8 @@ def test_get_airport_info_non_towered_adds_ctaf(tmp_path, monkeypatch):
 
 def test_get_airport_info_no_cache_returns_defaults(monkeypatch):
     monkeypatch.setattr(db, "_find_navdata_cache", lambda: None)
-    monkeypatch.setattr(db, "_load_global_frequencies", lambda: {})
-    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", lambda: {})
+    monkeypatch.setattr(db, "_load_global_frequencies", dict)
+    monkeypatch.setattr(db, "_load_scenery_apt_frequencies", dict)
     db.get_airport_info.cache_clear()
     info = db.get_airport_info("KJFK")
     # early return when no cache: minimal defaults, no CTFAP default injected

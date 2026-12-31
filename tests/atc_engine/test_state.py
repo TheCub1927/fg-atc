@@ -1,8 +1,6 @@
 """Tests for atc_engine.state (squawk generation and ATCState)."""
-import pytest
 
 from atc_engine.state import ATCState, generate_squawk
-
 
 # --- generate_squawk ---
 

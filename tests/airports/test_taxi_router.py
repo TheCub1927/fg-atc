@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-import airports.taxi_router as taxi_router
+from airports import taxi_router
 
 GEOJSON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "airports", "airports")
 
@@ -132,7 +132,7 @@ def test_load_geojson_graph_returns_edges(graph):
 def test_graph_edges_have_expected_shape(graph):
     for edge in graph["edges"][:50]:
         assert len(edge) >= 4
-        u, v, ref, is_rwy = edge[0], edge[1], edge[2], edge[3]
+        u, v, _ref, is_rwy = edge[0], edge[1], edge[2], edge[3]
         assert u in graph["nodes"] and v in graph["nodes"]
         assert isinstance(is_rwy, bool)
 
@@ -234,3 +234,86 @@ def test_request_matches_case_insensitive_target_upper():
     # Target is expected already uppercase by callers, but helper is case-sensitive; verify contract.
     assert taxi_router._request_matches("GATE 7", "GATE 7")
     assert not taxi_router._request_matches("gate 7", "GATE 7")
+
+
+# --- Synthetic graph for heading / occupancy routing ---
+
+
+def _taxi_graph():
+    """Two routes out of node A: A->N->G (north, taxiway A) and A->S->G (south, taxiway B)."""
+    return {
+        "nodes": {
+            "A": (0.0, 0.0),
+            "N": (0.001, 0.0),
+            "S": (-0.001, 0.0),
+            "G": (0.0, 0.002),
+        },
+        "edges": [
+            ["A", "N", "A", False, False],
+            ["N", "G", "A", False, False],
+            ["A", "S", "B", False, False],
+            ["S", "G", "B", False, False],
+        ],
+        "aprons": [{"lat": 0.0, "lon": 0.002, "name": "APRON"}],
+    }
+
+
+def test_bearing_and_turn_angle():
+    # Bearing north is 0 (lat increases), east is 90 (lon increases), south is 180.
+    assert taxi_router._bearing(0.0, 0.0, 0.001, 0.0) == pytest.approx(0.0, abs=0.5)
+    assert taxi_router._bearing(0.0, 0.0, 0.0, 0.001) == pytest.approx(90.0, abs=0.5)
+    assert taxi_router._bearing(0.0, 0.0, -0.001, 0.0) == pytest.approx(180.0, abs=0.5)
+    # Smallest signed angle: north->south is 180, north->east is +90, wraps through north.
+    assert abs(taxi_router._turn_angle(0.0, 180.0)) == pytest.approx(180.0)
+    assert taxi_router._turn_angle(0.0, 90.0) == pytest.approx(90.0)
+    assert taxi_router._turn_angle(0.0, -90.0) == pytest.approx(-90.0)
+    assert taxi_router._turn_angle(350.0, 10.0) == pytest.approx(20.0)   # short way through north
+    assert taxi_router._turn_angle(10.0, 350.0) == pytest.approx(-20.0)
+
+
+def test_run_dijkstra_heading_guard_avoids_backward_first_leg(monkeypatch):
+    graph = _taxi_graph()
+    # Facing north: the south exit (taxiway B) requires a 180, so it is skipped.
+    north = taxi_router._run_dijkstra(graph, 0.0, 0.0, 0.0, 0.002, ac_heading=0.0)
+    assert "A" in north and "B" not in north, north
+    # Facing south: the north exit (taxiway A) is skipped.
+    south = taxi_router._run_dijkstra(graph, 0.0, 0.0, 0.0, 0.002, ac_heading=180.0)
+    assert "B" in south and "A" not in south, south
+
+
+def test_find_taxi_to_apron_heading_avoids_turnaround(monkeypatch):
+    graph = _taxi_graph()
+    monkeypatch.setattr(taxi_router, "get_taxi_graph", lambda *a, **k: graph)
+    # Facing north: routed out the north taxiway A, not the south taxiway B.
+    route = taxi_router.find_taxi_to_apron("X", 0.0, 0.0, "", ac_heading=0.0)
+    assert route and "A" in route and "B" not in route, route
+    # Facing south: routed out taxiway B instead.
+    route = taxi_router.find_taxi_to_apron("X", 0.0, 0.0, "", ac_heading=180.0)
+    assert route and "B" in route and "A" not in route, route
+
+
+def test_find_taxi_to_apron_occupied_avoided_when_alternative_exists(monkeypatch):
+    graph = _taxi_graph()
+    monkeypatch.setattr(taxi_router, "get_taxi_graph", lambda *a, **k: graph)
+    # Heading east keeps both exits within the turn limit; taxiway A is occupied so B is used.
+    route = taxi_router.find_taxi_to_apron("X", 0.0, 0.0, "", ac_heading=90.0, occupied={"A"})
+    assert route and "B" in route and "A" not in route, route
+
+
+def test_occupied_taxiway_refs_snaps_positions():
+    graph = {
+        "nodes": {"N1": (0.0, 0.0), "N2": (0.0, 0.001)},
+        "edges": [["N1", "N2", "A", False, False]],
+    }
+    # Right on the taxiway segment.
+    assert taxi_router.occupied_taxiway_refs(graph, [(0.0, 0.0005)]) == {"A"}
+    # Far from any taxiway.
+    assert taxi_router.occupied_taxiway_refs(graph, [(1.0, 1.0)]) == set()
+    # Empty positions.
+    assert taxi_router.occupied_taxiway_refs(graph, []) == set()
+    # Runway segments are ignored.
+    rwy_graph = {
+        "nodes": {"N1": (0.0, 0.0), "N2": (0.0, 0.001)},
+        "edges": [["N1", "N2", "RWY 17", True, False]],
+    }
+    assert taxi_router.occupied_taxiway_refs(rwy_graph, [(0.0, 0.0005)]) == set()

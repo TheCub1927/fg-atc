@@ -3,8 +3,8 @@ import dataclasses
 
 import pytest
 
-from traffic.mover import AIAircraft
 from traffic.motion import Frame, Path
+from traffic.mover import AIAircraft
 
 FRAME = Frame(0.0, 0.0)
 
@@ -155,7 +155,7 @@ def test_taxi_creeps_last_metre():
 
 
 def test_takeoff_accelerates_on_ground():
-    ac = make_ac(mode="TAKEOFF", perf_over=dict(v_initial=150.0, vr=140.0, pitch_up=12.0, rot_rate=2.0, accel=5.0))
+    ac = make_ac(mode="TAKEOFF", perf_over={"v_initial": 150.0, "vr": 140.0, "pitch_up": 12.0, "rot_rate": 2.0, "accel": 5.0})
     ac.v = 0.0
     ac.agl_ft = 0.0
     follow(ac, 100, dt=0.1)
@@ -164,7 +164,7 @@ def test_takeoff_accelerates_on_ground():
 
 
 def test_takeoff_rotates_and_leaves_ground():
-    ac = make_ac(mode="TAKEOFF", perf_over=dict(v_initial=150.0, vr=120.0, pitch_up=15.0, rot_rate=3.0, accel=8.0))
+    ac = make_ac(mode="TAKEOFF", perf_over={"v_initial": 150.0, "vr": 120.0, "pitch_up": 15.0, "rot_rate": 3.0, "accel": 8.0})
     ac.v = 0.0
     ac.agl_ft = 0.0
     follow(ac, 3000, dt=0.05)
@@ -173,7 +173,7 @@ def test_takeoff_rotates_and_leaves_ground():
 
 
 def test_takeoff_climbs_when_airborne():
-    ac = make_ac(mode="TAKEOFF", perf_over=dict(v_initial=150.0, v_climb=180.0, climb_fpm=2000.0))
+    ac = make_ac(mode="TAKEOFF", perf_over={"v_initial": 150.0, "v_climb": 180.0, "climb_fpm": 2000.0})
     ac.v = 150.0 * 1.943844
     ac.agl_ft = 2000.0
     v0 = ac.v
@@ -186,7 +186,7 @@ def test_takeoff_climbs_when_airborne():
 
 
 def test_approach_descends_and_flares_then_rollout():
-    ac = make_ac(mode="APPROACH", perf_over=dict(flare_ft=50.0, app_pitch=3.0, v_app=140.0))
+    ac = make_ac(mode="APPROACH", perf_over={"flare_ft": 50.0, "app_pitch": 3.0, "v_app": 140.0})
     ac.agl_ft = 3000.0
     ac.aim_dist = 10000.0
     ac.v = 140.0 * 1.943844
@@ -197,7 +197,7 @@ def test_approach_descends_and_flares_then_rollout():
 
 
 def test_approach_glide_descends_over_distance():
-    ac = make_ac(mode="APPROACH", perf_over=dict(flare_ft=50.0))
+    ac = make_ac(mode="APPROACH", perf_over={"flare_ft": 50.0})
     ac.agl_ft = 3000.0
     ac.aim_dist = 20000.0
     ac.v = 140.0 * 1.943844
@@ -211,7 +211,7 @@ def test_approach_glide_descends_over_distance():
 
 
 def test_rollout_decelerates():
-    ac = make_ac(mode="ROLLOUT", perf_over=dict(v_app=140.0))
+    ac = make_ac(mode="ROLLOUT", perf_over={"v_app": 140.0})
     ac.v = 60.0 * 1.943844
     follow(ac, 1000, dt=0.05)
     assert ac.v < 60.0 * 1.943844

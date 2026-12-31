@@ -1,9 +1,8 @@
 """Tests for flightgear/client.py (callsign phonetic + telemetry parsing)."""
 import pytest
 
-import flightgear.client as client
+from flightgear import client
 from flightgear.client import callsign_to_phonetic, get_sim_telemetry
-
 
 # --- callsign_to_phonetic ---
 

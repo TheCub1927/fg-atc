@@ -10,11 +10,12 @@ from traffic.actors import (
     is_on_final,
     is_on_runway,
 )
+
+from flightgear.client import callsign_to_phonetic
+from flightgear.models import AircraftContext, SimTelemetry
 from traffic.airfield import Runway
 from traffic.motion import Frame
 from traffic.mover import AIAircraft
-from flightgear.client import callsign_to_phonetic
-from flightgear.models import AircraftContext, SimTelemetry
 
 NM = 1852.0
 FRAME = Frame(0.0, 0.0)

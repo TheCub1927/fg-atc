@@ -4,7 +4,6 @@ import math
 import pytest
 
 from traffic.motion import (
-    KT,
     M_PER_DEG,
     Frame,
     Path,
@@ -13,7 +12,6 @@ from traffic.motion import (
     turn_angle,
     unit,
 )
-
 
 # --- unit / bearing / turn_angle ---
 
@@ -171,7 +169,7 @@ def test_path_curvature_slow_zone_exists():
 
 
 def test_path_speed_limit_basic():
-    p = Path([(0, 0), (0, 1000)])
+    Path([(0, 0), (0, 1000)])
     # speed_limit caps by vmax when far from the stop point AND no braking curve dominates.
     # Use a very long stop_s so the braking sqrt term is small, and a short path so s is far from stop.
     p2 = Path([(0, 0), (0, 100)])

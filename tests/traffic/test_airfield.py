@@ -3,9 +3,15 @@ import math
 
 import pytest
 
-from traffic.airfield import HOLD_DIST_M, MAX_TURN, MIN_TAKEOFF_M, Airfield, Runway, turnaround
-from traffic.motion import Frame, bearing, turn_angle
-
+from traffic.airfield import (
+    HOLD_DIST_M,
+    MAX_TURN,
+    MIN_TAKEOFF_M,
+    Airfield,
+    Runway,
+    turnaround,
+)
+from traffic.motion import Frame
 
 # --- helpers ---
 

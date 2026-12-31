@@ -1,12 +1,10 @@
 """Tests for airports.groundnet_loader (XML parsing and coordinate parsing)."""
-import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import airports.groundnet_loader as gn
-
 
 # --- _parse_fg_coord ---
 

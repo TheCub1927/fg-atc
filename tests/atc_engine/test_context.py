@@ -1,13 +1,12 @@
 """Tests for atc_engine/context.py build_aircraft_context (mocked deps)."""
-import pytest
 
-import atc_engine.context as context
+from atc_engine import context
 from flightgear.models import SimTelemetry
 
 
 def _sim(**kw):
-    base = dict(lat=40.0, lon=-73.0, ground_elev=100.0, raw_callsign="4XCHV",
-                fg_connected=True)
+    base = {"lat": 40.0, "lon": -73.0, "ground_elev": 100.0, "raw_callsign": "4XCHV",
+                "fg_connected": True}
     base.update(kw)
     return SimTelemetry(**base)
 

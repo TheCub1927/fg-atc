@@ -1,5 +1,4 @@
 """Tests for airports.runway_picker (runway selection, phonetic map, runway length)."""
-import math
 
 import pytest
 
@@ -10,7 +9,6 @@ from airports.runway_picker import (
     format_taxiway_phonetic,
     pick_active_runway,
 )
-
 
 # --- _runway_length_ft ---
 

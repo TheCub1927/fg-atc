@@ -1,8 +1,7 @@
 """Tests for atc_engine/atis.py (broadcaster text/digit/weather logic)."""
-import pytest
 
-from atc_engine.atis import ATISBroadcaster
 from airports.runway_picker import PHONETIC_MAP
+from atc_engine.atis import ATISBroadcaster
 from flightgear.models import AircraftContext, SimTelemetry
 
 

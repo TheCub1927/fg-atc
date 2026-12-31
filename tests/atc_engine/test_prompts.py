@@ -1,5 +1,4 @@
 """Tests for atc_engine.prompts formatting helpers and prompt construction."""
-import pytest
 
 # prompts.py imports flightgear.models.AircraftContext and config.cfg at module level.
 # conftest.cfg provides a deterministic config; flightgear.models is the real module
@@ -13,7 +12,6 @@ from atc_engine.prompts import (
     prompt_air,
     prompt_ground,
 )
-
 
 # --- _spoken_freq ---
 

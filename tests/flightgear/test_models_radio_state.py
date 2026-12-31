@@ -5,7 +5,6 @@ from flightgear import radio_state as radio_state_module
 from flightgear.models import AircraftContext, SimTelemetry
 from flightgear.radio_state import resolve_tuned_station
 
-
 # --- SimTelemetry defaults ---
 
 
@@ -39,13 +38,13 @@ def test_sim_telemetry_is_frozen():
 
 
 def _make_ctx(**overrides):
-    defaults = dict(
-        sim=SimTelemetry(),
-        phonetic_callsign="Four X Charlie Hotel Victor",
-        airport_icao="TEST",
-        airport_name="Test Airport",
-        is_towered=True,
-    )
+    defaults = {
+        "sim": SimTelemetry(),
+        "phonetic_callsign": "Four X Charlie Hotel Victor",
+        "airport_icao": "TEST",
+        "airport_name": "Test Airport",
+        "is_towered": True,
+    }
     defaults.update(overrides)
     return AircraftContext(**defaults)
 

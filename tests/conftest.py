@@ -4,17 +4,15 @@ Many modules import `from config import cfg` and read paths / settings at import
 We build a deterministic in-memory config so tests never depend on the real config.toml
 or network access.
 """
-import os
-import sys
-import json
 import importlib.util
+import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
-from unittest.mock import MagicMock
 
 # Make the project root importable regardless of where pytest is invoked from.
 ROOT = Path(__file__).resolve().parents[1]

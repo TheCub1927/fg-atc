@@ -3,7 +3,6 @@ import pytest
 
 from atc_engine.pattern_tracker import _angle_diff, detect_circuit_leg
 
-
 # --- _angle_diff ---
 
 
