@@ -1,6 +1,8 @@
+import json
 import socket
 import threading
 import time
+
 from config import cfg
 from flightgear.models import SimTelemetry
 
@@ -14,16 +16,52 @@ ICAO_ALPHABET = {
     "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Niner",
 }
 
-
-AIRLINE_NAMES = {
-    "UGD": "Crested", "ETH": "Ethiopian", "KQA": "Kenya", "RWD": "Rwandair", "KLM": "KLM",
-    "BAW": "Speedbird", "AFR": "Airfrans", "DLH": "Lufthansa", "BEL": "Beeline", "SWR": "Swiss",
-    "FIN": "Finnair", "LOT": "LOT", "LGL": "Luxair", "RJA": "Jordanian", "SBI": "Siberian Airlines",
-    "ROT": "Tarom", "BCS": "Eurotrans", "TSC": "Transat", "AAL": "American", "UAL": "United", "DAL": "Delta",
-    "UPS": "UPS", "FDX": "FedEx", "CFG": "Condor", "EXS": "Channex", "ICE": "Iceair",
-    "CCA": "Air China", "KZR": "Astanaline", "AHY": "Azal", "UZB": "Uzbek", "TUA": "Turkmenistan",
+AIRLINE_NAMES_DEFAULT = {
+    "UGD": "Crested", "ETH": "Ethiopian", "KQA": "Kenya", "RWD": "Rwandair",
+    "KLM": "KLM", "BAW": "Speedbird", "AFR": "Airfrans", "DLH": "Lufthansa",
+    "BEL": "Beeline", "SWR": "Swiss", "FIN": "Finnair", "LOT": "LOT",
+    "LGL": "Luxair", "RJA": "Jordanian", "SBI": "Siberian Airlines",
+    "ROT": "Tarom", "BCS": "Eurotrans", "TSC": "Transat", "AAL": "American",
+    "UAL": "United", "DAL": "Delta", "UPS": "UPS", "FDX": "FedEx",
+    "CFG": "Condor", "EXS": "Channex", "ICE": "Iceair", "CCA": "Air China",
+    "KZR": "Astanaline", "AHY": "Azal", "UZB": "Uzbek", "TUA": "Turkmenistan",
 }
 
+def _add_entry(names: dict[str, str], icao, telephony) -> None:
+    if isinstance(icao, str) and isinstance(telephony, str):
+        names[icao.strip().upper()] = telephony.strip()
+
+def _load_airline_names() -> dict[str, str]:
+    names = dict(AIRLINE_NAMES_DEFAULT)
+
+    # 1) Broad country/region table: { "AG": [["SOL","SOLOMON"], ...], ... }
+    country_path = cfg.base_dir / "icao_country_airlines.json"
+    if country_path.is_file():
+        try:
+            country_data = json.loads(country_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            country_data = {}
+        for entries in country_data.values():
+            if isinstance(entries, list):
+                for entry in entries:
+                    if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                        _add_entry(names, entry[0], entry[1])
+
+    # 2) FG liveries: { "-AirFrance": ["AFR","AIRFRANS"], ... }
+    #    Loaded second so FG-specific telephony overrides the country table.
+    liveries_path = cfg.base_dir / "liveries.json"
+    if liveries_path.is_file():
+        try:
+            liveries_data = json.loads(liveries_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            liveries_data = {}
+        for entry in liveries_data.values():
+            if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                _add_entry(names, entry[0], entry[1])
+
+    return names
+
+AIRLINE_NAMES = _load_airline_names()
 
 def callsign_to_phonetic(raw_cs: str) -> str:
     cleaned = "".join(ch for ch in raw_cs.upper() if ch.isalnum())
@@ -31,7 +69,6 @@ def callsign_to_phonetic(raw_cs: str) -> str:
     if name and number[:1].isdigit():
         return f"{name} {' '.join(ICAO_ALPHABET.get(ch, ch) for ch in number)}"
     return " ".join(ICAO_ALPHABET.get(ch, ch) for ch in cleaned)
-
 
 class FGTelemetryReceiver:
     def __init__(self):
@@ -87,7 +124,7 @@ def send_fg_atc_text(text: str = "", test_ptt: bool = False, ai_cmd: str = "") -
     _hb_counter += 2
     clean_text = text.replace("|", " ").replace("\n", " ").strip()
     clean_ai = ai_cmd.replace("|", " ").replace("\n", " ").strip()
-    payload = f"{clean_text}|{_hb_counter}|{1 if test_ptt else 0}|{clean_ai}\n".encode("utf-8")
+    payload = f"{clean_text}|{_hb_counter}|{1 if test_ptt else 0}|{clean_ai}\n".encode()
     _out_sock.sendto(payload, (cfg.flightgear.host, cfg.flightgear.udp_out))
 
 
@@ -138,6 +175,5 @@ def get_sim_telemetry() -> SimTelemetry:
         raw_callsign=p[12].strip() or cfg.pilot.callsign,
         aircraft_type=p[13].strip() or cfg.pilot.aircraft,
         destination=p[14].strip(),
-        cruise_alt=int(float(p[15])) if p[15] else 6000,
         metar=metar_val,
     )

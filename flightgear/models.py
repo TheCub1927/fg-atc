@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+
 @dataclass(frozen=True)
 class SimTelemetry:
     """Raw data parsed directly from the FlightGear UDP packet."""
@@ -18,7 +19,6 @@ class SimTelemetry:
     raw_callsign: str = "4XCHV"
     aircraft_type: str = "Cessna 172"
     destination: str = ""
-    cruise_alt: int = 6000
     metar: str = ""
 
 @dataclass
@@ -36,4 +36,3 @@ class AircraftContext:
     vfr_cruise_alt: int = 6500
     circuit_alt: int = 1000
     tuned_role: str | None = None  # Set dynamically when a station is resolved
-    traffic_summary: str = ""  # Set dynamically by traffic manager

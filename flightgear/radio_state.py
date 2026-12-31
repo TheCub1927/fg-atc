@@ -1,5 +1,6 @@
-from flightgear.models import AircraftContext
 from config import cfg
+from flightgear.models import AircraftContext
+
 
 def resolve_tuned_station(ctx: AircraftContext, quiet: bool = True) -> tuple[bool, str, float]:
     """
