@@ -26,7 +26,7 @@ def _samples(path, s0, s1, step=STEP_M):
 class GroundController:
     def __init__(self):
         self.routes = {}          # slot -> (path, end distance)
-        self.user_xy = None
+        self.user_xy: tuple[float, float] | None = None
 
     def register(self, ac, path, end_s=None):
         self.routes[ac.slot_id] = (path, path.length if end_s is None else end_s)

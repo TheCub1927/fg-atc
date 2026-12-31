@@ -1,13 +1,14 @@
 """Runway geometry and runway-aware routing on the taxi graph."""
 import heapq
+import itertools
 import math
 import re
+from typing import Any
 
 from atc_engine.discipline import clean_taxiway
 from traffic.motion import Path, add, bearing, turn_angle, unit
 
 HOLD_DIST_M = 75.0      # holding point distance from runway centreline
-MIN_TAKEOFF_M = 1900.0  # shortest acceptable take-off run for a B738-class jet
 MAX_TURN = 120.0        # anything sharper is a U-turn an airliner cannot make
 RWY_TURN = 150.0        # leaving a runway: it is wide enough to swing round much further
 
@@ -50,7 +51,7 @@ class Airfield:
         self.frame = frame
         self.nodes = {n: frame.xy(*ll) for n, ll in graph.get("nodes", {}).items()}
         self.runways = [Runway(frame, r) for r in runways if "lat" in r]
-        self.adj = {n: set() for n in self.nodes}
+        self.adj: dict[Any, set[Any]] = {n: set() for n in self.nodes}
         self.named = [(self.nodes[e[0]], self.nodes[e[1]], clean_taxiway(e[2]))
                       for e in graph.get("edges", [])
                       if len(e) > 2 and e[0] in self.nodes and e[1] in self.nodes
@@ -150,7 +151,7 @@ class Airfield:
                               and min(abs(turn_angle(h, bearing(a, b))), abs(turn_angle(h, bearing(b, a)))) < 25.0),
                              None))
         names = []
-        for first, second in zip(hits, hits[1:]):
+        for first, second in itertools.pairwise(hits):
             if first and first == second and (not names or names[-1] != first):
                 names.append(first)
         return names
@@ -266,7 +267,7 @@ class Airfield:
         if goal not in self.nodes or not self.adj[goal]:
             goal = self.nearest(here)
         earliest = rwy.displaced + perf.exit_min
-        plans = []
+        plans: list[tuple[bool, float, int, Path, float]] = []
         for node in list(self.nodes):
             if not (goal and rwy.contains(self.nodes[node])
                     and any(not rwy.contains(self.nodes[m]) for m in self.adj[node])):

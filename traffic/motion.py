@@ -1,5 +1,6 @@
 """Flat-earth helpers and a 'rail' path: aircraft move by distance along a line, so they cannot leave it."""
 import bisect
+import itertools
 import math
 
 KT = 0.514444          # m/s per knot
@@ -65,7 +66,7 @@ class Path:
         out.append(pts[-1])
 
         self.pts, self.s = out, [0.0]
-        for a, b in zip(out, out[1:]):
+        for a, b in itertools.pairwise(out):
             self.s.append(self.s[-1] + math.dist(a, b))
         self.length = self.s[-1]
         self.slow = [(self.s[i], self.s[j], v) for i, j, v in slow]

@@ -1,8 +1,7 @@
 import math
 from dataclasses import dataclass
-
 from traffic.classes import CLASSES, Perf
-from traffic.motion import KT, add, turn_angle, unit
+from traffic.motion import KT, add, unit, Path
 
 FT = 3.28084
 GLIDE = math.tan(math.radians(3.0))
@@ -10,7 +9,6 @@ GLIDE = math.tan(math.radians(3.0))
 
 def approach(value, target, step):
     return min(target, value + step) if value < target else max(target, value - step)
-
 
 @dataclass
 class AIAircraft:
@@ -37,7 +35,7 @@ class AIAircraft:
     roll: float = 0.0
     reverse: bool = False
     mode: str = "IDLE"         # IDLE, TAXI, TAKEOFF, APPROACH, ROLLOUT
-    path: object = None
+    path: Path | None = None
     s: float = 0.0
     hold_s: float | None = None
     block_s: float | None = None
@@ -59,7 +57,7 @@ class AIAircraft:
     on_ground = property(lambda self: self.agl_ft <= 0.0)
     speed_kts = property(lambda self: (-self.v if self.reverse else self.v) / KT)  # negative = pushback
 
-    def follow(self, path, speed_kts, reverse=False, hold_s=None):
+    def follow(self, path: Path, speed_kts: float, reverse: bool = False, hold_s: float | None = None):
         self.path, self.s, self.vmax = path, 0.0, speed_kts * KT
         self.granted, self.block_s = 0.0, None
         self.reverse, self.hold_s, self.mode = reverse, hold_s, "TAXI"
@@ -68,6 +66,7 @@ class AIAircraft:
     def arrived(self):
         if self.mode != "TAXI":
             return True
+        assert self.path is not None
         stop = self.path.length if self.hold_s is None else self.hold_s
         return self.s >= stop - 1.5
 
@@ -97,6 +96,7 @@ class AIAircraft:
         self.travelled += self.v * dt
 
     def _taxi(self, dt):
+        assert self.path is not None
         stop = self.path.length
         for limit in (self.hold_s, self.block_s):
             if limit is not None:

@@ -31,12 +31,26 @@ CLASSES = {
     "medium":   Perf("B738", 22, 145, 170, 220, 138, 1.9, 2500, 14, 2.5, 2.5, 30, 300, 0, 20, 30, 2000, 1800),
     "heavy":    Perf("B772", 34, 160, 180, 240, 148, 1.6, 2000, 12, 2.0, 3.0, 40, 320, 0, 16, 42, 2500, 2200),
 }
-_KEYS = (
-    ("light", ("c172", "c150", "c152", "c182", "pa28", "cessna", "piper", "dr400")),
-    ("heavy", ("747", "767", "777", "787", "a300", "a310", "a330", "a340", "a350", "a380", "md-11")),
-    ("regional", ("bae146", "fokker", "embraer", "crj", "atr", "dash8", "q400")),
-)
 
+_KEYS = (
+    ("light", (
+        "c172", "c150", "c152", "c177", "c182", "c206", "c208", "caravan",
+        "pa28", "pa-28", "pa34", "cessna", "piper", "dr400", "beech", "bonanza",
+        "baron", "mooney", "cirrus", "cub", "j3", "da40", "da42", "katana",
+        "dhc2", "dhc-2", "dhc6", "dhc-6", "twinotter", "an2", "an-2", "pc6", "pc-6",
+    )),
+    ("heavy", (
+        "747", "767", "777", "787", "a300", "a310", "a330", "a340", "a350", "a380",
+        "md11", "md-11", "dc10", "dc-10", "l1011", "il76", "il-76", "il86", "il96",
+        "c17", "c-17", "c5", "c-5", "c130", "c-130", "an124", "an225", "b52", "kc135",
+    )),
+    ("regional", (
+        "bae146", "rj70", "rj85", "rj100", "avro", "fokker", "f50", "f70", "f100",
+        "embraer", "erj", "e170", "e175", "e190", "e195", "crj", "atr", "dash8",
+        "dhc8", "q400", "saab", "sf34", "s2000", "b1900", "kingair", "be20", "be99",
+        "citation", "learjet", "gulfstream", "falcon", "do328", "dornier", "let410", "l410",
+    )),
+)
 
 def classify(model_path: str) -> str | None:
     p = model_path.lower()
