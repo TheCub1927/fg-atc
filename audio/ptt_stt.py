@@ -1,20 +1,21 @@
-from difflib import SequenceMatcher
 import os
 import re
-import select
 import tempfile
-import time
-from groq import Groq
 import threading
-from pynput import keyboard
+import time
+from difflib import SequenceMatcher
+
 import numpy as np
 import sounddevice as sd
+from groq import Groq
+from pynput import keyboard
 from scipy.io.wavfile import write
+
 from airports.database import get_nearby_airport_names
-from flightgear.models import AircraftContext
+from atc_engine.rules import classify
 from audio.radio_bus import FrequencyBus
 from config import cfg
-from atc_engine.rules import classify
+from flightgear.models import AircraftContext
 
 _client: Groq | None = None
 
@@ -69,7 +70,6 @@ POST_PROCESS_MODEL = cfg.models.stt_cleanup
 AVIATION_FIXES = [
     (r"\b(a fair|a fire|i fair|eye far|rfr)\s+clearance\b", "IFR clearance"),
     (r"\brequest\s+(a fair|a fire|i fair|eye far|rfr)\b", "request IFR"),
-    (r"\b(salute|saroti|sorote)\b", "Soroti"),
     (r"\brattitude\b", "altitude"),
     (r"\b(houtlin\s+shah|holding\s+shah|holding\s+shore)\b", "holding short"),
     (r"\brenway\b", "runway"),
@@ -222,9 +222,7 @@ def _clean_aviation_transcript(text: str, ctx_hint: AircraftContext, nearby_airp
 def _is_garbage_transcript(text: str) -> bool:
     if not text or len(text.strip()) < 2:
         return True
-    if sum(1 for ch in text if ord(ch) > 127) > 0:
-        return True
-    return False
+    return sum(1 for ch in text if ord(ch) > 127) > 0
 
 def record_and_transcribe(ctx_hint: AircraftContext, radio_bus: FrequencyBus) -> str:
     ptt = _get_ptt()
@@ -297,3 +295,21 @@ def record_and_transcribe(ctx_hint: AircraftContext, radio_bus: FrequencyBus) ->
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+if __name__ == "__main__":
+    import time
+    import numpy as np
+    from scipy.io.wavfile import write
+
+    print(f"Using device: {cfg.audio.input_device}, rate: {cfg.audio.sample_rate}")
+    duration = 3.0
+    print(f"Recording {duration}s... speak now")
+    audio = sd.rec(int(duration * cfg.audio.sample_rate),
+                   samplerate=cfg.audio.sample_rate, channels=1,
+                   device=cfg.audio.input_device, dtype="float32")
+    sd.wait()
+    rms = float(np.sqrt(np.mean(audio ** 2)))
+    print(f"RMS: {rms:.5f} (min_rms={cfg.audio.min_rms})")
+    out = "/tmp/kilo/test_mic.wav"
+    write(out, cfg.audio.sample_rate, (audio * 32767).astype(np.int16))
+    print(f"Saved {out}")
