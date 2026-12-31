@@ -1,8 +1,9 @@
 import asyncio
 import os
 import signal
-import sys
 import time
+
+from airports import taxi_router
 from atc_engine.atis import atis_broadcaster
 from atc_engine.brain import process_transmission
 from atc_engine.context import build_aircraft_context
@@ -14,6 +15,8 @@ from flightgear.client import get_receiver, get_sim_telemetry, send_fg_atc_text
 from flightgear.models import AircraftContext
 from flightgear.radio_state import resolve_tuned_station
 from traffic.manager import TrafficManager
+from audio.voices import atc_voice
+from typing import cast
 
 
 async def tuning_loop(radio_bus: FrequencyBus):
@@ -74,7 +77,9 @@ async def atis_monitor_loop(state: dict[str, AircraftContext | None]):
                     print(f"\n[ATIS {tuned_mhz:.3f} MHz]: (carrier pause {silence_wait:.1f}s -> starting from 0.0s)")
                 else:
                     print(f"\n[ATIS {tuned_mhz:.3f} MHz @ {start_sec:.1f}s]: {broadcast}")
-                atis_task = asyncio.create_task(play_atis_stream(mp3_path, start_sec, silence_wait))
+                atis_task = asyncio.create_task(
+                    play_atis_stream(mp3_path, start_sec, silence_wait, distance_nm=ctx.dist_to_airport_nm)
+                )
             elif not on_atis and atis_task and not atis_task.done():
                 atis_task.cancel()
                 atis_task = None
@@ -104,7 +109,7 @@ async def voice_loop(state: dict[str, AircraftContext | None], radio_bus: Freque
             await asyncio.sleep(0.1)
             continue
 
-        transcript = await asyncio.to_thread(record_and_transcribe, LiveContext(state), radio_bus)
+        transcript = await asyncio.to_thread(record_and_transcribe, cast(AircraftContext, LiveContext(state)), radio_bus)
         if not transcript:
             continue
 
@@ -121,17 +126,33 @@ async def voice_loop(state: dict[str, AircraftContext | None], radio_bus: Freque
             print("[RADIO OFF] Aircraft avionics/COM1 unpowered. Transmission ignored.")
             continue
 
-        # Inject live AI traffic positions into context for Groq ATC sequencing
-        ctx.traffic_summary = traffic_manager.get_prompt_traffic_summary(ctx)
+        # Which taxiways are already occupied by ground traffic, so we don't clear the
+        # pilot onto one (head-to-head / deadlock protection), and the heading the pilot
+        # is facing so taxi-to-apron never sends them onto a taxiway behind them.
+        occupied = ()
+        ac_heading = getattr(ctx.sim, "heading", None)
+        if traffic_manager is not None:
+            graph = taxi_router.get_taxi_graph(ctx.airport_icao, ctx.sim.lat, ctx.sim.lon)
+            positions = [
+                (ac.lat, ac.lon)
+                for ac in traffic_manager.aircraft.values()
+                if ac.on_ground
+                and ac.state in ("TAXI_OUT", "TAXI_IN", "HOLD_SHORT")
+                and ac.path is not None
+            ]
+            if positions:
+                occupied = taxi_router.occupied_taxiway_refs(graph, positions)
 
-        reply = await asyncio.to_thread(process_transmission, transcript, ctx)
+        reply = await asyncio.to_thread(
+            process_transmission, transcript, ctx, occupied=occupied, ac_heading=ac_heading,
+        )
         if reply:
             await radio_bus.broadcast(
                 freq_mhz=tuned_mhz,
                 callsign=active_role.title(),
                 sender_type="ATC",
                 text=reply,
-                voice_id=cfg.audio.voice,
+                voice_id=atc_voice(active_role),
                 to_user=True,
             )
         else:

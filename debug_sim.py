@@ -1,4 +1,5 @@
 import copy
+
 from airports.database import get_airport_info
 from atc_engine.brain import process_transmission, state
 from flightgear.client import callsign_to_phonetic

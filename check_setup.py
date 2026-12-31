@@ -1,7 +1,8 @@
 """Run from your project root:  python check_setup.py [ICAO]"""
+import sys
+
 from airports.database import get_airport_info
 from airports.groundnet_loader import find_fg_groundnet
-import sys
 
 icao = (sys.argv[-1] if len(sys.argv) > 1 else "").upper() or None
 if not icao:
